@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keyven</title>
+  <link rel="stylesheet" href="/estilo.css">
+  <link rel="stylesheet" href="/inicio.css">
+  <link rel="stylesheet" href="/panel.css">
+  <link rel="stylesheet" href="/conversion.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="barra-superior">
+    <div class="marca">
+      <svg class="ico"><use href="/iconos.svg#piano"/></svg>
+      Keyven
+    </div>
+    <nav class="pestanas">
+      <button type="button" id="irInicio" class="activa">Inicio</button>
+      <button type="button" id="irBiblioteca">
+        <svg class="ico"><use href="/iconos.svg#library"/></svg>Biblioteca
+      </button>
+      <button type="button" id="irPractica">
+        <svg class="ico"><use href="/iconos.svg#music"/></svg>Práctica
+      </button>
+      <button type="button" id="irPartitura">
+        <svg class="ico"><use href="/iconos.svg#file-music"/></svg>Partitura
+      </button>
+      <button type="button" id="irAjustes">
+        <svg class="ico"><use href="/iconos.svg#ajustes"/></svg>Ajustes
+      </button>
+    </nav>
+    <div id="midi" class="estado">
+      <span class="punto"></span><span id="midiTexto">Buscando teclado…</span>
+    </div>
+  </header>
+
+  <section id="conversion" class="conversion" aria-label="Progreso de la conversión" hidden>
+    <div class="conversion-cabeza">
+      <strong id="conversionTitulo"></strong>
+      <span id="conversionPorciento"></span>
+    </div>
+    <ol class="conversion-fases">
+      <li data-fase="descargando" data-icono="link"><svg class="ico"><use href="/iconos.svg#link"/></svg>Descargar</li>
+      <li data-fase="preparando" data-icono="piano"><svg class="ico"><use href="/iconos.svg#piano"/></svg>Preparar</li>
+      <li data-fase="transcribiendo" data-icono="music"><svg class="ico"><use href="/iconos.svg#music"/></svg>Reconocer notas</li>
+      <li data-fase="anotando" data-icono="list-music"><svg class="ico"><use href="/iconos.svg#list-music"/></svg>Canción y partitura</li>
+    </ol>
+    <small id="conversionDetalle"></small>
+    <canvas id="conversionArte" aria-hidden="true"></canvas>
+    <div id="conversionBarra" role="progressbar" aria-label="Progreso" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  </section>
+
+  <div id="trabajo" class="aviso error" role="alert" hidden>
+    <svg class="ico"><use href="/iconos.svg#circle-alert"/></svg>
+    <span id="trabajoTexto"></span>
+    <button type="button" id="trabajoCerrar" class="boton-icono" aria-label="Cerrar aviso">
+      <svg class="ico"><use href="/iconos.svg#x"/></svg>
+    </button>
+  </div>
+
+  <section id="vistaInicio" class="inicio">
+    <div class="portada">
+      <canvas id="arte" aria-hidden="true"></canvas>
+      <div class="portada-texto">
+        <h1>Keyven</h1>
+        <p class="lema">Aprende a tocar cualquier canción, tecla a tecla</p>
+        <div class="insignias"><span>TECLADO MIDI</span><span>YOUTUBE</span><span>DE 25 A 88 TECLAS</span></div>
+        <p id="cifras"></p>
+        <div class="llamadas">
+          <button type="button" id="continuar" class="pildora">
+            <svg class="ico relleno"><use href="/iconos.svg#play"/></svg><span id="continuarTexto">Empezar a practicar</span>
+          </button>
+          <button type="button" id="inicioAnadir" class="circulo" title="Añadir canción" aria-label="Añadir canción">
+            <svg class="ico"><use href="/iconos.svg#plus"/></svg>
+          </button>
+        </div>
+        <p id="destacada"></p>
+        <ul class="ventajas">
+          <li><svg class="ico"><use href="/iconos.svg#piano"/></svg>Las notas caen sobre tu teclado</li>
+          <li><svg class="ico"><use href="/iconos.svg#pause"/></svg>La canción espera a que aciertes</li>
+          <li><svg class="ico"><use href="/iconos.svg#music"/></svg>Practica cada mano por separado</li>
+          <li><svg class="ico"><use href="/iconos.svg#repeat"/></svg>Repite el trozo que se resista</li>
+          <li><svg class="ico"><use href="/iconos.svg#link"/></svg>Canciones desde un enlace</li>
+          <li><svg class="ico"><use href="/iconos.svg#usb"/></svg>Teclado MIDI por USB</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="franja" class="franja" hidden>
+      <div class="franja-titulo">
+        <h2>Tus canciones</h2>
+        <button type="button" id="todas" class="enlace">Ver todas</button>
+      </div>
+      <div class="carril">
+        <button type="button" id="anterior" class="flecha izquierda" aria-label="Canciones anteriores"></button>
+        <div id="carrusel"></div>
+        <button type="button" id="siguiente" class="flecha derecha" aria-label="Más canciones"></button>
+      </div>
+      <div id="puntos" aria-hidden="true"></div>
+    </div>
+
+    <div class="bloque dividido">
+      <button type="button" id="demoAbrir" class="visor" aria-label="Practicar la canción destacada">
+        <canvas id="demo"></canvas>
+        <span class="visor-titulo" id="demoTitulo"></span>
+        <span class="visor-play"><svg class="ico relleno"><use href="/iconos.svg#play"/></svg></span>
+      </button>
+      <div>
+        <h2>Así se ve al practicar</h2>
+        <p>Cada barra es una tecla que tienes que pulsar. Cuando llega al teclado, la canción se detiene y te espera. Cada mano tiene su color.</p>
+        <div class="botones-bloque">
+          <button type="button" id="demoPracticar" class="pildora clara">Practicar esta canción</button>
+          <button type="button" id="verBiblioteca" class="pildora velada">Elegir otra</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bloque">
+      <h2 class="centrado">Elige cómo practicar</h2>
+      <div class="modos">
+        <article class="modo">
+          <div class="modo-arte"><svg class="ico"><use href="/iconos.svg#pause"/></svg></div>
+          <h3>Esperar a que pulse</h3>
+          <ul>
+            <li>La canción no avanza hasta que aciertas</li>
+            <li>Sin prisas, para aprender las notas</li>
+            <li>Cuenta aciertos y fallos</li>
+          </ul>
+          <button type="button" class="pildora" data-modo="esperar">Practicar así</button>
+        </article>
+        <article class="modo">
+          <div class="modo-arte"><svg class="ico"><use href="/iconos.svg#music"/></svg></div>
+          <h3>Tocar a ritmo</h3>
+          <ul>
+            <li>La canción sigue a su velocidad</li>
+            <li>Puedes bajarla hasta el 25 %</li>
+            <li>Para coger el compás</li>
+          </ul>
+          <button type="button" class="pildora" data-modo="tocar">Practicar así</button>
+        </article>
+        <article class="modo">
+          <div class="modo-arte"><svg class="ico"><use href="/iconos.svg#list-music"/></svg></div>
+          <h3>Solo escuchar</h3>
+          <ul>
+            <li>El ordenador toca las dos manos</li>
+            <li>Mira qué teclas se van iluminando</li>
+            <li>Para conocer la canción antes de empezar</li>
+          </ul>
+          <button type="button" class="pildora" data-modo="escuchar">Escuchar</button>
+        </article>
+      </div>
+    </div>
+
+    <div class="bloque">
+      <h2 class="centrado">Empieza en tres pasos</h2>
+      <div class="pasos">
+        <div class="paso">
+          <svg class="ico"><use href="/iconos.svg#usb"/></svg>
+          <h3>Conecta el teclado</h3>
+          <p id="inicioMidi">Buscando teclado…</p>
+        </div>
+        <div class="paso">
+          <svg class="ico"><use href="/iconos.svg#link"/></svg>
+          <h3>Añade una canción</h3>
+          <p>Pega el enlace de un vídeo donde solo suene un piano.</p>
+          <button type="button" id="pasoAnadir" class="enlace">Añadir ahora</button>
+        </div>
+        <div class="paso">
+          <svg class="ico"><use href="/iconos.svg#scan-line"/></svg>
+          <h3>Ajusta el tamaño</h3>
+          <p>En Práctica, pulsa el botón de detectar junto a «Mi teclado» y toca la primera y la última tecla.</p>
+        </div>
+      </div>
+      <p class="pie">Keyven funciona en tu ordenador. Iconos de Lucide.</p>
+    </div>
+  </section>
+
+  <section id="vistaBiblioteca" class="biblioteca" hidden>
+    <aside class="lateral">
+      <h2>Carpetas</h2>
+      <ul id="carpetas"></ul>
+      <button type="button" id="nuevaCarpeta" class="boton fantasma">
+        <svg class="ico"><use href="/iconos.svg#folder-plus"/></svg>Nueva carpeta
+      </button>
+    </aside>
+
+    <div class="contenido">
+      <form id="formulario" class="anadir">
+        <div class="campo">
+          <svg class="ico"><use href="/iconos.svg#link"/></svg>
+          <input id="enlace" type="text" placeholder="Pega aquí el enlace de YouTube" autocomplete="off" spellcheck="false">
+        </div>
+        <button id="cargar" type="submit" class="boton primario">
+          <svg class="ico"><use href="/iconos.svg#plus"/></svg>Añadir canción
+        </button>
+      </form>
+      <p class="nota">Funciona mejor con vídeos donde solo suena un piano: tutoriales o versiones a piano.</p>
+
+      <div class="herramientas">
+        <h1 id="tituloCarpeta">Todas las canciones</h1>
+        <div class="campo buscar">
+          <svg class="ico"><use href="/iconos.svg#search"/></svg>
+          <input id="buscar" type="text" placeholder="Buscar" autocomplete="off" spellcheck="false">
+        </div>
+        <select id="orden" aria-label="Ordenar por">
+          <option value="recientes">Más recientes</option>
+          <option value="nombre">Nombre</option>
+          <option value="duracion">Duración</option>
+        </select>
+      </div>
+
+      <div class="lista">
+        <div class="fila cabecera" id="cabecera">
+          <span>Título</span><span>Carpeta</span><span>Duración</span><span>Añadida</span><span></span>
+        </div>
+        <ul id="canciones"></ul>
+        <div id="sinCanciones" class="vacio" hidden>
+          <svg class="ico grande"><use href="/iconos.svg#list-music"/></svg>
+          <p id="sinCancionesTexto"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="vistaPractica" class="practica" hidden>
+    <div id="guia">
+      <select id="practicaCancion" aria-label="Canción" disabled></select>
+      <div id="pista"></div>
+      <div id="marcador"></div>
+    </div>
+
+    <main>
+      <canvas id="lienzo"></canvas>
+      <div id="vacio" class="vacio">
+        <svg class="ico grande"><use href="/iconos.svg#music"/></svg>
+        <p>Elige una canción arriba para empezar.</p>
+        <button type="button" id="elegir" class="boton">Ir a la biblioteca</button>
+      </div>
+    </main>
+
+    <footer>
+      <div class="transporte">
+        <button type="button" id="reiniciar" class="boton-icono" disabled title="Volver al principio" aria-label="Volver al principio">
+          <svg class="ico"><use href="/iconos.svg#skip-back"/></svg>
+        </button>
+        <button type="button" id="reproducir" class="redondo" disabled title="Empezar (barra espaciadora)" aria-label="Empezar">
+          <svg class="ico relleno"><use href="/iconos.svg#play"/></svg>
+        </button>
+        <span id="reloj">0:00</span>
+        <input id="barra" type="range" min="0" max="1" step="0.01" value="0" disabled aria-label="Posición">
+        <span id="total">0:00</span>
+        <span class="bucle">
+          <svg class="ico"><use href="/iconos.svg#repeat"/></svg>
+          <button type="button" id="marcaA" class="boton compacto" disabled title="Inicio del trozo a repetir">A</button>
+          <button type="button" id="marcaB" class="boton compacto" disabled title="Final del trozo a repetir">B</button>
+          <button type="button" id="sinBucle" class="boton-icono" hidden title="Quitar la repetición" aria-label="Quitar la repetición">
+            <svg class="ico"><use href="/iconos.svg#x"/></svg>
+          </button>
+        </span>
+      </div>
+
+      <div class="ajustes">
+        <label class="ajuste"><span>Modo</span>
+          <select id="modo" data-ajuste="modo">
+            <option value="esperar">Esperar a que pulse</option>
+            <option value="tocar">Tocar a ritmo</option>
+            <option value="escuchar">Solo escuchar</option>
+          </select>
+        </label>
+        <label class="ajuste"><span>Manos</span>
+          <select id="mano" data-ajuste="mano">
+            <option value="ambas">Las dos</option>
+            <option value="D">Solo derecha</option>
+            <option value="I">Solo izquierda</option>
+          </select>
+        </label>
+        <label class="ajuste"><span>Nivel</span>
+          <select id="nivel" data-ajuste="nivel">
+            <option value="completa">Completa</option>
+            <option value="sencilla">Sencilla</option>
+          </select>
+        </label>
+        <label class="ajuste"><span>Velocidad <output data-valor="velocidad">100%</output></span>
+          <input id="velocidad" data-ajuste="velocidad" type="range" min="25" max="150" step="5" value="100">
+        </label>
+        <label class="ajuste"><span>Sonido</span>
+          <select id="sonido" data-ajuste="sonido">
+            <option value="piano">Piano del PC</option>
+            <option value="original">Audio del vídeo</option>
+            <option value="nada">Ninguno</option>
+          </select>
+        </label>
+        <label class="ajuste" id="ajusteTimbre"><span>Tipo de piano</span>
+          <select id="timbre" data-ajuste="timbre">
+            <option value="clasico">Clásico</option>
+            <option value="cola">De cola</option>
+            <option value="suave">Suave</option>
+            <option value="taberna">De taberna</option>
+            <option value="electrico">Eléctrico</option>
+            <option value="clavecin">Clavecín</option>
+            <option value="juguete">De juguete</option>
+          </select>
+        </label>
+        <div class="ajuste"><span>Mi teclado</span>
+          <div class="junto">
+            <select id="rango" data-ajuste="rango" aria-label="Mi teclado">
+              <option value="48-72">25 teclas</option>
+              <option value="48-84">37 teclas</option>
+              <option value="36-84">49 teclas</option>
+              <option value="36-96">61 teclas</option>
+              <option value="28-103">76 teclas</option>
+              <option value="21-108">88 teclas</option>
+            </select>
+            <button type="button" id="detectar" class="boton-icono borde" title="Detectar mi teclado: pulsa la primera y la última tecla" aria-label="Detectar mi teclado">
+              <svg class="ico"><use href="/iconos.svg#scan-line"/></svg>
+            </button>
+          </div>
+        </div>
+        <label class="ajuste"><span>Notas</span>
+          <select id="cifrado" data-ajuste="cifrado">
+            <option value="es">Do Re Mi</option>
+            <option value="en">C D E</option>
+          </select>
+        </label>
+        <label class="casilla"><input id="eco" data-ajuste="eco" type="checkbox" checked> Que suenen mis teclas</label>
+        <span class="leyenda"><i class="der"></i>Derecha<i class="izq"></i>Izquierda</span>
+      </div>
+      <div id="info"></div>
+    </footer>
+  </section>
+
+  <section id="vistaPartitura" class="partitura" hidden>
+    <div class="partitura-barra">
+      <label class="ajuste cancion"><span>Canción</span><select id="partituraCancion"></select></label>
+      <label class="ajuste"><span>Compás</span>
+        <select id="partituraCompas">
+          <option value="">Automático</option>
+          <option value="2">2/4</option>
+          <option value="3">3/4</option>
+          <option value="4">4/4</option>
+        </select>
+      </label>
+      <label class="ajuste"><span>Figuras</span>
+        <select id="partituraTempo">
+          <option value="normal">Normales</option>
+          <option value="doble">El doble de largas</option>
+          <option value="mitad">La mitad de largas</option>
+        </select>
+      </label>
+      <label class="ajuste"><span>Versión</span>
+        <select id="partituraNivel">
+          <option value="completa">Completa</option>
+          <option value="sencilla">Sencilla</option>
+        </select>
+      </label>
+      <button type="button" id="partituraPdf" class="boton primario" disabled>
+        <svg class="ico"><use href="/iconos.svg#download"/></svg><span>Guardar en PDF</span>
+      </button>
+    </div>
+    <div class="partitura-hojas">
+      <p id="partituraDatos" role="status"></p>
+      <div id="partituraPaginas"></div>
+      <div id="partituraVacio" class="vacio" hidden>
+        <svg class="ico grande"><use href="/iconos.svg#file-music"/></svg>
+        <p>Cada canción que conviertas tendrá aquí su partitura.</p>
+        <button type="button" id="partituraElegir" class="boton">Ir a la biblioteca</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="vistaAjustes" class="panel-ajustes" hidden>
+    <aside class="lateral">
+      <h2>Ajustes</h2>
+      <nav>
+        <button type="button" data-hoja="estilo" class="activa">Estilo</button>
+        <button type="button" data-hoja="interfaz">Interfaz</button>
+        <button type="button" data-hoja="tecnico">Técnico</button>
+      </nav>
+      <button type="button" id="restablecer" class="boton fantasma">Restablecer ajustes</button>
+    </aside>
+
+    <div class="hojas">
+      <div class="hoja" id="hoja-estilo">
+        <h1>Estilo</h1>
+        <p>Los cambios se aplican al momento.</p>
+        <h2>Colores</h2>
+        <div class="grupo">
+          <div class="opcion">
+            <div><strong>Tema</strong><small>Medianoche usa negro puro.</small></div>
+            <div class="control tramos">
+              <label><input type="radio" name="tema" data-ajuste="tema" value="oscuro"><span>Oscuro</span></label>
+              <label><input type="radio" name="tema" data-ajuste="tema" value="medianoche"><span>Medianoche</span></label>
+              <label><input type="radio" name="tema" data-ajuste="tema" value="claro"><span>Claro</span></label>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Color de acento</strong><small>Botones y selección.</small></div>
+            <div class="control muestras">
+              <label title="Azul"><input type="radio" name="acento" data-ajuste="acento" value="#5b8cff" aria-label="Azul"><span style="background-color:#5b8cff"></span></label>
+              <label title="Violeta"><input type="radio" name="acento" data-ajuste="acento" value="#9b7bff" aria-label="Violeta"><span style="background-color:#9b7bff"></span></label>
+              <label title="Verde"><input type="radio" name="acento" data-ajuste="acento" value="#3fbf85" aria-label="Verde"><span style="background-color:#3fbf85"></span></label>
+              <label title="Naranja"><input type="radio" name="acento" data-ajuste="acento" value="#f0783c" aria-label="Naranja"><span style="background-color:#f0783c"></span></label>
+              <label title="Rosa"><input type="radio" name="acento" data-ajuste="acento" value="#e8649b" aria-label="Rosa"><span style="background-color:#e8649b"></span></label>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Mano derecha</strong><small>Color de sus notas y teclas.</small></div>
+            <div class="control"><input type="color" data-ajuste="colorDer" aria-label="Color de la mano derecha"></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Mano izquierda</strong><small>Color de sus notas y teclas.</small></div>
+            <div class="control"><input type="color" data-ajuste="colorIzq" aria-label="Color de la mano izquierda"></div>
+          </div>
+        </div>
+        <h2>Apariencia</h2>
+        <div class="grupo">
+          <div class="opcion">
+            <div><strong>Portada de inicio</strong><small>Atardecer, océano, bosque o nocturno.</small></div>
+            <div class="control muestras paletas">
+              <label title="Atardecer"><input type="radio" name="portada" data-ajuste="portada" value="atardecer" aria-label="Atardecer"><span style="background-image:linear-gradient(135deg,#24123a,#e0706a)"></span></label>
+              <label title="Océano"><input type="radio" name="portada" data-ajuste="portada" value="oceano" aria-label="Océano"><span style="background-image:linear-gradient(135deg,#081a33,#4fb3bf)"></span></label>
+              <label title="Bosque"><input type="radio" name="portada" data-ajuste="portada" value="bosque" aria-label="Bosque"><span style="background-image:linear-gradient(135deg,#0c2019,#c9b458)"></span></label>
+              <label title="Nocturno"><input type="radio" name="portada" data-ajuste="portada" value="nocturno" aria-label="Nocturno"><span style="background-image:linear-gradient(135deg,#05060a,#4a5590)"></span></label>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Forma de las notas</strong></div>
+            <div class="control tramos">
+              <label><input type="radio" name="formaNotas" data-ajuste="formaNotas" value="redondas"><span>Redondeadas</span></label>
+              <label><input type="radio" name="formaNotas" data-ajuste="formaNotas" value="rectas"><span>Rectas</span></label>
+            </div>
+          </div>
+        </div>
+        <h2>Vista previa</h2>
+        <canvas id="previa" aria-label="Muestra de la pantalla de práctica"></canvas>
+      </div>
+
+      <div class="hoja" id="hoja-interfaz" hidden>
+        <h1>Interfaz</h1>
+        <p>Qué se ve en pantalla y cómo se comporta.</p>
+        <h2>Tamaño de cada pestaña</h2>
+        <div class="grupo">
+          <div class="opcion">
+            <div><strong>Todas a la vez</strong><small>Pone el mismo tamaño en todas las pestañas y en la barra.</small></div>
+            <div class="control"><select id="escalaTodas" data-tamano aria-label="Tamaño de todas las pestañas"><option value="" disabled>Cada una distinto</option></select></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Inicio</strong></div>
+            <div class="control"><select data-tamano data-ajuste="escalaInicio" aria-label="Tamaño de Inicio"></select></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Biblioteca</strong></div>
+            <div class="control"><select data-tamano data-ajuste="escalaBiblioteca" aria-label="Tamaño de Biblioteca"></select></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Práctica</strong><small>Teclado, notas y controles.</small></div>
+            <div class="control"><select data-tamano data-ajuste="escalaPractica" aria-label="Tamaño de Práctica"></select></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Partitura</strong><small>No cambia el tamaño de la hoja en PDF.</small></div>
+            <div class="control"><select data-tamano data-ajuste="escalaPartitura" aria-label="Tamaño de Partitura"></select></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Ajustes</strong><small>Esta misma pantalla.</small></div>
+            <div class="control"><select data-tamano data-ajuste="escalaAjustes" aria-label="Tamaño de Ajustes"></select></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Barra de arriba</strong><small>Las pestañas y el estado del teclado.</small></div>
+            <div class="control"><select data-tamano data-ajuste="escalaBarra" aria-label="Tamaño de la barra de arriba"></select></div>
+          </div>
+        </div>
+        <h2>General</h2>
+        <div class="grupo">
+          <div class="opcion">
+            <div><strong>Pantalla al abrir</strong></div>
+            <div class="control">
+              <select data-ajuste="alAbrir" aria-label="Pantalla al abrir">
+                <option value="inicio">Inicio</option>
+                <option value="biblioteca">Biblioteca</option>
+                <option value="practica">Práctica (última canción)</option>
+              </select>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Animaciones</strong><small>Portada en movimiento y teclas que laten.</small></div>
+            <div class="control"><input type="checkbox" class="interruptor" data-ajuste="animaciones" aria-label="Animaciones"></div>
+          </div>
+        </div>
+        <h2>Práctica</h2>
+        <div class="grupo">
+          <div class="opcion">
+            <div><strong>Nombres de las notas</strong></div>
+            <div class="control tramos">
+              <label><input type="radio" name="cifrado" data-ajuste="cifrado" value="es"><span>Do Re Mi</span></label>
+              <label><input type="radio" name="cifrado" data-ajuste="cifrado" value="en"><span>C D E</span></label>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Nombre en las notas que caen</strong></div>
+            <div class="control"><input type="checkbox" class="interruptor" data-ajuste="nombresNotas" aria-label="Nombre en las notas que caen"></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Nombre en las teclas</strong></div>
+            <div class="control"><input type="checkbox" class="interruptor" data-ajuste="nombresTeclas" aria-label="Nombre en las teclas"></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Anticipación</strong><small>Segundos de notas a la vista. Con más, caen más despacio.</small></div>
+            <div class="control">
+              <input type="range" data-ajuste="segundosVista" min="1.5" max="6" step="0.5" aria-label="Anticipación">
+              <output data-valor="segundosVista"></output>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Altura del teclado</strong></div>
+            <div class="control tramos">
+              <label><input type="radio" name="altoTeclado" data-ajuste="altoTeclado" value="bajo"><span>Bajo</span></label>
+              <label><input type="radio" name="altoTeclado" data-ajuste="altoTeclado" value="medio"><span>Medio</span></label>
+              <label><input type="radio" name="altoTeclado" data-ajuste="altoTeclado" value="alto"><span>Alto</span></label>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Marcador de aciertos y fallos</strong></div>
+            <div class="control"><input type="checkbox" class="interruptor" data-ajuste="verMarcador" aria-label="Marcador de aciertos y fallos"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hoja" id="hoja-tecnico" hidden>
+        <h1>Técnico</h1>
+        <p>Conversión, teclado MIDI, sonido, precisión y estado del programa.</p>
+
+        <h2>Conversión de canciones</h2>
+        <div class="grupo">
+          <div class="opcion">
+            <div><strong>Convertir con</strong><small id="tarjetaDetectada">Buscando tarjeta gráfica…</small></div>
+            <div class="control">
+              <select data-ajuste="convertirCon" aria-label="Convertir con">
+                <option value="grafica">Tarjeta gráfica (recomendado)</option>
+                <option value="cpu">Procesador</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <h2>Teclado MIDI</h2>
+        <div class="grupo">
+          <div class="opcion">
+            <div><strong>Entrada</strong><small>Qué aparato MIDI se escucha.</small></div>
+            <div class="control"><select data-ajuste="entradaMidi" aria-label="Entrada MIDI"><option value="">Todas las entradas</option></select></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Canal</strong></div>
+            <div class="control"><select id="canalMidi" data-ajuste="canalMidi" aria-label="Canal MIDI"><option value="todos">Todos menos percusión</option></select></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Octava</strong><small>Sube o baja lo que llega del teclado.</small></div>
+            <div class="control">
+              <select data-ajuste="octava" aria-label="Octava">
+                <option value="-2">2 abajo</option>
+                <option value="-1">1 abajo</option>
+                <option value="0">Sin cambios</option>
+                <option value="1">1 arriba</option>
+                <option value="2">2 arriba</option>
+              </select>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Tamaño del teclado</strong></div>
+            <div class="control">
+              <select data-ajuste="rango" aria-label="Tamaño del teclado">
+                <option value="48-72">25 teclas</option>
+                <option value="48-84">37 teclas</option>
+                <option value="36-84">49 teclas</option>
+                <option value="36-96">61 teclas</option>
+                <option value="28-103">76 teclas</option>
+                <option value="21-108">88 teclas</option>
+              </select>
+              <button type="button" id="detectarDesdeAjustes" class="boton">Detectar</button>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Monitor</strong><small>Pulsa una tecla para comprobar que llega.</small></div>
+            <div id="monitorMidi">Sin señal todavía</div>
+          </div>
+        </div>
+
+        <h2>Sonido</h2>
+        <div class="grupo">
+          <div class="opcion">
+            <div><strong>Volumen del piano del PC</strong></div>
+            <div class="control">
+              <input type="range" data-ajuste="volumenPiano" min="0" max="100" step="5" aria-label="Volumen del piano">
+              <output data-valor="volumenPiano"></output>
+              <button type="button" id="probarSonido" class="boton">Probar</button>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Volumen del audio del vídeo</strong></div>
+            <div class="control">
+              <input type="range" data-ajuste="volumenVideo" min="0" max="100" step="5" aria-label="Volumen del vídeo">
+              <output data-valor="volumenVideo"></output>
+            </div>
+          </div>
+        </div>
+
+        <h2>Precisión (modo «Tocar a ritmo»)</h2>
+        <div class="grupo">
+          <div class="opcion">
+            <div><strong>Margen de acierto</strong><small>Cuánto antes o después se da por buena una tecla.</small></div>
+            <div class="control">
+              <input type="range" data-ajuste="tolerancia" min="80" max="500" step="10" aria-label="Margen de acierto">
+              <output data-valor="tolerancia"></output>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Compensación de retraso</strong><small>Súbela si te marca fallo por llegar tarde.</small></div>
+            <div class="control">
+              <input type="range" data-ajuste="latencia" min="-300" max="300" step="10" aria-label="Compensación de retraso">
+              <output data-valor="latencia"></output>
+            </div>
+          </div>
+        </div>
+
+        <h2>Sistema</h2>
+        <div class="grupo"><dl id="datosSistema" class="datos"><dt>Cargando…</dt><dd></dd></dl></div>
+        <div class="acciones-sistema">
+          <button type="button" id="abrirCarpeta" class="boton">Abrir la carpeta de datos</button>
+          <button type="button" id="actualizarSistema" class="boton">Actualizar información</button>
+        </div>
+        <details>
+          <summary>Registro del programa</summary>
+          <pre id="registro"></pre>
+        </details>
+
+        <h2>Desinstalar</h2>
+        <p>Quita Keyven de este ordenador. Antes de empezar te pregunta si quieres conservar
+          tus canciones y ajustes.</p>
+        <div class="acciones-sistema">
+          <button type="button" id="desinstalar" class="boton peligro">Desinstalar Keyven</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="menu" class="menu" popover="auto"></div>
+
+  <dialog id="dialogo">
+    <form method="dialog">
+      <h3 id="dialogoTitulo"></h3>
+      <p id="dialogoTexto"></p>
+      <input id="dialogoCampo" type="text" autocomplete="off" spellcheck="false" maxlength="200">
+      <div class="botones">
+        <button type="button" id="dialogoNo" class="boton">Cancelar</button>
+        <button type="button" id="dialogoOtro" class="boton peligro" hidden></button>
+        <button type="submit" value="si" class="boton primario" id="dialogoSi">Aceptar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="mensaje" class="mensaje" role="status" hidden></div>
+
+  <div id="cerrado" class="cerrado" role="status" hidden>
+    <svg class="ico grande"><use href="/iconos.svg#piano"/></svg>
+    <h2 id="cerradoTitulo">Keyven se ha cerrado</h2>
+    <p id="cerradoTexto">Ya puedes cerrar esta pestaña.</p>
+  </div>
+
+  <audio id="audio" preload="auto"></audio>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

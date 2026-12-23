@@ -1,0 +1,6 @@
+# Lo que crea construir.ps1: el ejecutable se publica en las versiones (releases), no en el código.
+dist/
+
+__pycache__/
+*.pyc
+.claude/

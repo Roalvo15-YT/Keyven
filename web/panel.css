@@ -1,0 +1,94 @@
+/* Página de Ajustes. */
+
+:root[data-tema="claro"] .boton.peligro { color: #fff; }
+
+.panel-ajustes { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+.panel-ajustes .lateral nav { display: flex; flex-direction: column; gap: 2px; }
+.panel-ajustes .lateral nav button {
+  height: 34px;
+  padding: 0 10px;
+  background: none;
+  border: none;
+  border-radius: var(--radio);
+  text-align: left;
+}
+.panel-ajustes .lateral nav button:hover { background: var(--elevado); }
+.panel-ajustes .lateral nav button.activa { background: var(--activo); }
+.panel-ajustes .lateral > .boton { margin-top: auto; }
+
+.hojas { min-height: 0; overflow-y: auto; padding: 22px 28px 40px; }
+.hoja { max-width: 760px; }
+.hoja h1 { margin-bottom: 4px; font-size: 20px; font-weight: 600; }
+.hoja h2 { margin: 26px 0 8px; color: var(--suave); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.hoja > p { color: var(--suave); }
+
+.grupo { background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; }
+.opcion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 56px;
+  padding: 10px 16px;
+}
+.opcion + .opcion { border-top: 1px solid var(--borde); }
+.opcion > div:first-child { min-width: 0; }
+.opcion strong { display: block; font-weight: 500; }
+.opcion small { display: block; color: var(--suave); font-size: 12px; }
+.control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.control select { min-width: 170px; max-width: 280px; }
+.control input[type="range"] { width: 190px; }
+.control output { min-width: 4.8em; text-align: right; color: var(--suave); font-variant-numeric: tabular-nums; }
+
+/* Elegir una de varias opciones. */
+.tramos { display: flex; flex-wrap: wrap; padding: 3px; gap: 3px; background: var(--fondo); border: 1px solid var(--borde); border-radius: var(--radio); }
+.tramos label { position: relative; cursor: pointer; }
+.tramos input { position: absolute; opacity: 0; pointer-events: none; }
+.tramos span { display: block; padding: 4px 12px; border-radius: 6px; color: var(--suave); white-space: nowrap; }
+.tramos input:checked + span { background: var(--activo); color: var(--texto); }
+.tramos input:focus-visible + span { outline: 2px solid var(--acento); }
+
+.muestras { display: flex; gap: 8px; }
+.muestras label { position: relative; cursor: pointer; }
+.muestras input { position: absolute; opacity: 0; pointer-events: none; }
+.muestras span { display: block; width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; background-clip: padding-box; box-shadow: inset 0 0 0 2px var(--panel); }
+.muestras input:checked + span { border-color: var(--texto); }
+.muestras input:focus-visible + span { outline: 2px solid var(--acento); outline-offset: 2px; }
+.muestras.paletas span { width: 48px; border-radius: 8px; }
+
+input[type="color"] { width: 46px; height: 32px; padding: 2px; background: var(--fondo); border: 1px solid var(--borde); border-radius: var(--radio); cursor: pointer; }
+
+/* Interruptor de encendido y apagado. */
+input[type="checkbox"].interruptor { appearance: none; position: relative; width: 38px; height: 22px; flex: none; margin: 0; border-radius: 11px; background: var(--borde-fuerte); cursor: pointer; transition: background 0.15s; }
+input[type="checkbox"].interruptor::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+input[type="checkbox"].interruptor:checked { background: var(--acento); }
+input[type="checkbox"].interruptor:checked::after { transform: translateX(16px); }
+
+#previa { display: block; width: 100%; height: 220px; margin-top: 12px; border: 1px solid var(--borde); border-radius: 10px; }
+
+#monitorMidi { font-variant-numeric: tabular-nums; color: var(--suave); text-align: right; }
+
+.datos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 24px; margin: 0; padding: 14px 16px; }
+.datos dt { color: var(--suave); }
+.datos dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+.acciones-sistema { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+details { margin-top: 14px; }
+summary { cursor: pointer; color: var(--suave); }
+#registro {
+  max-height: 260px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  font: 12px/1.5 Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 900px) {
+  .panel-ajustes { grid-template-columns: 150px minmax(0, 1fr); }
+  .hojas { padding: 16px; }
+  .opcion { flex-wrap: wrap; }
+}

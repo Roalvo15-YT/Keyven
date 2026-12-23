@@ -1,0 +1,39 @@
+/* Progreso de la conversión de una canción. */
+
+.conversion {
+  flex: none;
+  padding: 14px 18px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--borde);
+}
+.conversion-cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.conversion-cabeza strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600; }
+#conversionPorciento { font-size: 22px; font-weight: 300; font-variant-numeric: tabular-nums; }
+
+.conversion-fases { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 6px 0 0; padding: 0; list-style: none; }
+.conversion-fases li { display: flex; align-items: center; gap: 7px; color: var(--suave); font-size: 12px; opacity: 0.6; }
+.conversion-fases li.activo { color: var(--texto); opacity: 1; }
+.conversion-fases li.activo .ico { color: var(--acento); }
+.conversion-fases li.hecho { opacity: 1; }
+.conversion-fases li.hecho .ico { color: var(--ok); }
+.conversion-fases .ico { width: 15px; height: 15px; }
+
+#conversionDetalle { display: block; margin-top: 6px; color: var(--suave); font-size: 12px; font-variant-numeric: tabular-nums; }
+#conversionArte { display: block; width: 100%; height: 96px; }
+#conversionBarra { display: none; height: 3px; background: var(--borde); }
+#conversionBarra i { display: block; width: 0; height: 100%; background: var(--acento); transition: width 0.4s ease; }
+
+.conversion.terminado #conversionPorciento { color: var(--ok); }
+.conversion.terminado #conversionBarra i { background: var(--ok); }
+
+.conversion.compacto { padding-top: 8px; }
+.conversion.compacto .conversion-fases,
+.conversion.compacto #conversionArte { display: none; }
+.conversion.compacto .conversion-cabeza strong { font-size: 13px; }
+.conversion.compacto #conversionPorciento { font-size: 14px; }
+.conversion.compacto #conversionDetalle { margin: 0 0 6px; }
+.conversion.compacto #conversionBarra { display: block; margin: 0 -18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #conversionBarra i { transition: none; }
+}

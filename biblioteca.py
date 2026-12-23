@@ -1,0 +1,140 @@
+"""Gestión de las canciones guardadas: carpetas, nombres y borrado."""
+
+import json
+import os
+import shutil
+import threading
+import uuid
+
+import grabado
+import motor
+
+MAX_TITULO = 200
+MAX_CARPETA = 60
+
+_candado = threading.Lock()
+
+
+class NoExiste(Exception):
+    """La canción o la carpeta pedida no está."""
+
+
+def _fichero_carpetas():
+    return motor.BASE / "carpetas.json"
+
+
+def _escribir(ruta, datos):
+    """Sustituye el fichero de una vez, para no dejarlo a medias si algo falla."""
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    temporal = ruta.with_name(ruta.name + ".tmp")
+    temporal.write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
+    os.replace(temporal, ruta)
+
+
+def _leer_carpetas():
+    try:
+        carpetas = json.loads(_fichero_carpetas().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except ValueError:
+        # Se aparta el fichero estropeado en vez de sobrescribirlo sin más.
+        os.replace(_fichero_carpetas(), _fichero_carpetas().with_suffix(".roto"))
+        return []
+    return [c for c in carpetas if isinstance(c, dict) and c.get("id") and c.get("nombre")]
+
+
+def _limpiar(texto, maximo, que):
+    if not isinstance(texto, str):
+        raise motor.ErrorMotor(f"El nombre {que} no es válido.")
+    texto = " ".join(texto.split())
+    if not texto:
+        raise motor.ErrorMotor(f"Escribe un nombre {que}.")
+    return texto[:maximo]
+
+
+def _buscar_carpeta(carpetas, carpeta_id):
+    for carpeta in carpetas:
+        if carpeta["id"] == carpeta_id:
+            return carpeta
+    raise NoExiste("Esa carpeta ya no existe.")
+
+
+def _leer_meta(video_id):
+    if not motor.leer_cancion(video_id):
+        raise NoExiste("Esa canción ya no existe.")
+    return json.loads((motor.CANCIONES / video_id / "meta.json").read_text(encoding="utf-8"))
+
+
+def ver():
+    """Todo lo que necesita el gestor: carpetas y canciones."""
+    with _candado:
+        carpetas = _leer_carpetas()
+        validas = {c["id"] for c in carpetas}
+        canciones = motor.listar_canciones()
+    for cancion in canciones:
+        if cancion.get("carpeta") not in validas:
+            cancion["carpeta"] = None
+    return {"carpetas": carpetas, "canciones": canciones}
+
+
+def cambiar_cancion(video_id, cambios):
+    """Aplica {titulo?, carpeta?, partitura?} a una canción. carpeta=None la deja sin carpeta."""
+    with _candado:
+        meta = _leer_meta(video_id)
+        if "titulo" in cambios:
+            meta["titulo"] = _limpiar(cambios["titulo"], MAX_TITULO, "para la canción")
+        if "carpeta" in cambios:
+            if cambios["carpeta"] is not None:
+                _buscar_carpeta(_leer_carpetas(), cambios["carpeta"])
+            meta["carpeta"] = cambios["carpeta"]
+        if "partitura" in cambios:
+            meta["partitura"] = grabado.validar(cambios["partitura"])
+        _escribir(motor.CANCIONES / video_id / "meta.json", meta)
+    return meta
+
+
+def borrar_cancion(video_id):
+    with _candado:
+        _leer_meta(video_id)
+        carpeta = motor.CANCIONES / video_id
+        # Sin meta.json la canción deja de existir aunque Windows retenga algún fichero.
+        (carpeta / "meta.json").unlink()
+        shutil.rmtree(carpeta, ignore_errors=True)
+
+
+def _comprobar_repetida(carpetas, nombre, salvo=None):
+    if any(c["nombre"].casefold() == nombre.casefold() and c["id"] != salvo for c in carpetas):
+        raise motor.ErrorMotor(f"Ya hay una carpeta llamada «{nombre}».")
+
+
+def crear_carpeta(nombre):
+    with _candado:
+        carpetas = _leer_carpetas()
+        nombre = _limpiar(nombre, MAX_CARPETA, "para la carpeta")
+        _comprobar_repetida(carpetas, nombre)
+        nueva = {"id": uuid.uuid4().hex[:10], "nombre": nombre}
+        _escribir(_fichero_carpetas(), carpetas + [nueva])
+    return nueva
+
+
+def renombrar_carpeta(carpeta_id, nombre):
+    with _candado:
+        carpetas = _leer_carpetas()
+        carpeta = _buscar_carpeta(carpetas, carpeta_id)
+        nombre = _limpiar(nombre, MAX_CARPETA, "para la carpeta")
+        _comprobar_repetida(carpetas, nombre, salvo=carpeta_id)
+        carpeta["nombre"] = nombre
+        _escribir(_fichero_carpetas(), carpetas)
+    return carpeta
+
+
+def borrar_carpeta(carpeta_id):
+    """Borra la carpeta. Sus canciones no se borran: quedan sin carpeta."""
+    with _candado:
+        carpetas = _leer_carpetas()
+        _buscar_carpeta(carpetas, carpeta_id)
+        for meta in motor.listar_canciones():
+            if meta.get("carpeta") == carpeta_id:
+                meta["carpeta"] = None
+                _escribir(motor.CANCIONES / meta["id"] / "meta.json", meta)
+        _escribir(_fichero_carpetas(), [c for c in carpetas if c["id"] != carpeta_id])
