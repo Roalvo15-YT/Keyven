@@ -99,6 +99,11 @@ Keyven funciona entero en tu ordenador y no envía nada tuyo a ningún sitio. De
 YouTube va contra sus condiciones de uso: úsalo para practicar en casa, respeta los derechos de
 autor y no redistribuyas lo descargado.
 
+## Memoria técnica
+
+El diseño del programa, las decisiones tomadas, las medidas y las limitaciones están explicados en
+la [memoria técnica del proyecto](docs/memoria.md).
+
 ## Para desarrolladores
 
 ```powershell
