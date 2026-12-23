@@ -316,6 +316,16 @@ class Gestor(unittest.TestCase):
         self.assertEqual(self.pedir("PATCH", ruta, {"titulo": "   "})[0], 400)
         self.assertEqual(self.cancion()["titulo"], "Nuevo nombre")
 
+    def test_guardar_el_avance_del_entrenamiento(self):
+        ruta = f"/api/canciones/{self.ID}"
+        for nivel, hechos in (("completa", "1100"), ("sencilla", "10"), ("completa", "1110")):
+            self.assertEqual(self.pedir("PATCH", ruta, {"progreso": {"nivel": nivel, "hechos": hechos}})[0], 200)
+        self.assertEqual(self.pedir("GET", ruta)[1]["progreso"], {"completa": "1110", "sencilla": "10"})
+        for malo in (None, "1", {"nivel": "otro", "hechos": "1"}, {"nivel": "completa", "hechos": "12"},
+                     {"nivel": "completa", "hechos": ["1"]}, {"nivel": "completa", "hechos": "1" * 4001}):
+            self.assertEqual(self.pedir("PATCH", ruta, {"progreso": malo})[0], 400, repr(malo)[:60])
+        self.assertEqual(self.pedir("GET", ruta)[1]["progreso"]["completa"], "1110")
+
     def test_carpetas_y_mover(self):
         ruta = f"/api/canciones/{self.ID}"
         estado, carpeta = self.pedir("POST", "/api/carpetas", {"nombre": "Clásica"})

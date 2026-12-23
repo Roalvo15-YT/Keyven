@@ -32,6 +32,22 @@ En **Práctica** puedes cambiar de canción con el desplegable de arriba a la iz
 sonido en **Piano del PC** puedes elegir el tipo de piano: clásico, de cola, suave, de taberna,
 eléctrico, clavecín o de juguete (son sonidos generados por el programa, no grabaciones).
 
+## Entrenamiento paso a paso
+
+En **Práctica**, elige el modo **Entrenamiento paso a paso** (o **Aprender la canción** en la
+página de inicio). La canción se parte en fragmentos cortos y cada uno se aprende así:
+
+1. Lo escuchas.
+2. Lo tocas con la mano derecha, con la izquierda y con las dos; la canción te espera.
+3. Lo tocas sin paradas: primero despacio (60 %) y después a su ritmo.
+
+Cada fragmento nuevo se une con el anterior y al final se toca la canción entera. Un paso se
+supera con un 90 % de aciertos (80 % cuando la canción no espera) o con un solo fallo; si se
+atasca, baja la velocidad y vuelve a subirla poco a poco. Al acabar un paso se sigue solo a los
+3 segundos, para no tener que soltar el teclado (**Pausa** o `Esc` lo detienen; `Intro` o la barra
+espaciadora siguen ya). El avance queda guardado en cada canción: abajo se ve qué fragmentos
+llevas, y puedes pulsar cualquiera para repetirlo.
+
 ## Consejos para aprender
 
 - **Modo "Esperar a que pulse"**: la canción no avanza hasta que tocas las teclas iluminadas.
@@ -119,7 +135,7 @@ ejecutan con el Python de una instalación:
 ```
 
 ```powershell
-node --test pruebas/logica.test.mjs pruebas/config.test.mjs
+node --test pruebas/logica.test.mjs pruebas/config.test.mjs pruebas/entrenamiento.test.mjs
 ```
 
 El nombre de la portada usa **Keyven**, una fuente propia con motivos de notación musical

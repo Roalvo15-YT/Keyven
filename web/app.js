@@ -12,6 +12,8 @@ import {
 import { crearPanel, enlazar, reflejar } from './panel.js';
 import { crearConversion } from './conversion.js';
 import { crearPartitura } from './partitura.js';
+import { cortarFragmentos, crearPlan } from './entrenamiento.js';
+import { crearEntrenador } from './entrenador.js';
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $('lienzo');
@@ -41,6 +43,9 @@ let marcador = { aciertos: 0, fallos: 0 };
 let calibrando = null;
 let pedal = false;
 let vista = 'inicio';
+let leccion = null; // paso del entrenamiento en marcha: {modo, mano, velocidad, desde, hasta, fin}
+
+const ENTRADA = 2; // segundos de canción antes de la primera nota
 
 const malas = new Set(); // teclas pulsadas por error
 const voces = new Map(); // voz que suena por cada tecla del usuario
@@ -51,19 +56,28 @@ let engancharMidi = null;
 const margen = () => ajustes.tolerancia / 1000;
 const retraso = () => ajustes.latencia / 1000;
 const rango = () => ajustes.rango.split('-').map(Number);
-const velocidad = () => ajustes.velocidad / 100;
+// En el entrenamiento manda el paso de la lección; si no, los ajustes.
+const modoActual = () => (leccion ? leccion.modo : ajustes.modo);
+const manoActual = () => (leccion ? leccion.mano : ajustes.mano);
+const velocidad = () => (leccion ? leccion.velocidad : ajustes.velocidad) / 100;
+// El paso de escuchar no puede quedarse mudo.
+const sonidoActual = () => (leccion?.modo === 'escuchar' && ajustes.sonido === 'nada' ? 'piano' : ajustes.sonido);
 const nombre = (p, octava = true) => nombreNota(p, ajustes.cifrado, octava);
-const inicio = () => (mias.length ? mias[0].t - 2 : -2);
+const inicio = () => (mias.length ? mias[0].t - ENTRADA : -ENTRADA);
 const minSeg = (s) => `${Math.floor(Math.max(s, 0) / 60)}:${String(Math.floor(Math.max(s, 0) % 60)).padStart(2, '0')}`;
 
 // ---------- Preparar la canción ----------
+
+/** Las notas de la canción con su mano, en el nivel elegido y antes de adaptarlas al teclado. */
+function notasDelNivel(limpias) {
+  return ajustes.nivel === 'sencilla' ? simplificar(limpias) : limpias;
+}
 
 function preparar() {
   notas = [];
   let aviso = '';
   if (cancion) {
-    let base = asignarManos(limpiar(cancion.notas));
-    if (ajustes.nivel === 'sencilla') base = simplificar(base);
+    const base = notasDelNivel(asignarManos(limpiar(cancion.notas)));
     const [min, max] = rango();
     const r = ajustarRango(base, min, max);
     notas = r.notas;
@@ -71,11 +85,13 @@ function preparar() {
     if (r.desplazamiento) cambios.push(`canción movida ${Math.abs(r.desplazamiento / 12)} octava(s) ${r.desplazamiento > 0 ? 'arriba' : 'abajo'}`);
     if (r.plegadas) cambios.push(`${r.plegadas} notas cambiadas de octava`);
     if (cambios.length) aviso = `Para que quepa en tu teclado: ${cambios.join(' y ')}.`;
+    if (leccion) notas = notas.filter((n) => n.t >= leccion.desde && n.t < leccion.hasta);
   }
   $('info').textContent = aviso;
-  mias = ajustes.mano === 'ambas' ? notas : notas.filter((n) => n.m === ajustes.mano);
-  if (ajustes.modo === 'escuchar') acompanamiento = notas;
-  else acompanamiento = ajustes.mano === 'ambas' ? [] : notas.filter((n) => n.m !== ajustes.mano);
+  const mano = manoActual();
+  mias = mano === 'ambas' ? notas : notas.filter((n) => n.m === mano);
+  if (modoActual() === 'escuchar') acompanamiento = notas;
+  else acompanamiento = mano === 'ambas' ? [] : notas.filter((n) => n.m !== mano);
   grupos = agrupar(mias);
 }
 
@@ -94,12 +110,20 @@ function saltar(t) {
 
 function reiniciar() {
   marcador = { aciertos: 0, fallos: 0 };
-  saltar(bucle.a ?? inicio());
+  entrenador.ocultarTarjeta();
+  saltar(leccion ? leccion.desde - ENTRADA : bucle.a ?? inicio());
 }
 
 function reproducir(si) {
   if (!cancion) return;
-  const acabada = tiempo >= cancion.duracion || (ajustes.modo === 'esperar' && grupos.length && iGrupo >= grupos.length);
+  // Con la tarjeta de resultado delante, «empezar» es su botón destacado.
+  if (si && entrenador.tarjetaVisible()) {
+    entrenador.seguir();
+    return;
+  }
+  const acabada = leccion
+    ? tiempo >= leccion.fin && !esperando && (modoActual() !== 'esperar' || iGrupo >= grupos.length)
+    : tiempo >= cancion.duracion || (ajustes.modo === 'esperar' && grupos.length && iGrupo >= grupos.length);
   if (si && acabada) reiniciar();
   sonando = si;
   if (si) piano.activar();
@@ -128,8 +152,10 @@ function abrir(datos) {
   bucle = { a: null, b: null };
   pintarBucle();
   audio.src = `/api/canciones/${datos.id}/audio`;
-  preparar();
-  reiniciar();
+  if (!entrenar()) {
+    preparar();
+    reiniciar();
+  }
   $('vacio').hidden = true;
   $('barra').max = datos.duracion;
   $('total').textContent = minSeg(datos.duracion);
@@ -150,6 +176,7 @@ function cerrar() {
   bucle = { a: null, b: null };
   marcador = { aciertos: 0, fallos: 0 };
   pintarBucle();
+  entrenar(); // sin canción no hay lección: la quita
   preparar();
   saltar(0);
   $('vacio').hidden = false;
@@ -159,6 +186,42 @@ function cerrar() {
   for (const id of CONTROLES) $(id).disabled = true;
   ponerTitulo('');
   $('practicaCancion').value = '';
+}
+
+// ---------- Entrenamiento ----------
+
+const entrenador = crearEntrenador({
+  cargar: (paso) => {
+    reproducir(false);
+    leccion = paso;
+    preparar();
+    reiniciar();
+  },
+  empezar: () => reproducir(true),
+  detener: () => reproducir(false),
+  guardar: (hechos) => {
+    const { id } = cancion;
+    const { nivel } = ajustes;
+    cancion.progreso = { ...cancion.progreso, [nivel]: hechos };
+    api(`/api/canciones/${id}`, { metodo: 'PATCH', datos: { progreso: { nivel, hechos } } })
+      .catch((e) => mensaje(`No se ha podido guardar el avance: ${e.message}`, true));
+  },
+});
+
+/** Pone la lección de la canción si el modo es «entrenamiento»; si no, la quita. */
+function entrenar() {
+  leccion = null;
+  entrenador.desactivar();
+  let plan = null;
+  if (cancion && ajustes.modo === 'entrenar') {
+    // Los fragmentos salen de la canción completa: son los mismos en los dos niveles.
+    const limpias = asignarManos(limpiar(cancion.notas));
+    plan = crearPlan(cortarFragmentos(limpias), notasDelNivel(limpias));
+  }
+  const hay = !!plan?.pasos.length;
+  $('vistaPractica').classList.toggle('entrenando', hay);
+  if (hay) entrenador.activar(plan, cancion.progreso?.[ajustes.nivel]);
+  return hay;
 }
 
 // ---------- Cambiar de canción desde la práctica ----------
@@ -246,6 +309,7 @@ function mostrarVista(nueva) {
   }
   if (nueva !== 'practica') {
     reproducir(false);
+    entrenador.pausar();
     calibrando = null;
     $('detectar').classList.remove('marcado');
   }
@@ -273,12 +337,14 @@ async function abrirPorId(id) {
 
 function avanzar(dt, ahora) {
   const v = velocidad();
+  const modo = modoActual();
+  const sonido = sonidoActual();
   // Mientras suena el audio del vídeo manda su reloj.
-  let nuevo = ajustes.sonido === 'original' && !audio.paused && !audio.seeking
+  let nuevo = sonido === 'original' && !audio.paused && !audio.seeking
     ? audio.currentTime
     : tiempo + dt * v;
 
-  if (ajustes.modo === 'esperar') {
+  if (modo === 'esperar') {
     esperando = false;
     // Se admite pulsar un poco antes de que la nota llegue abajo.
     while (iGrupo < grupos.length && nuevo >= grupos[iGrupo].t - margen() * v) {
@@ -300,10 +366,10 @@ function avanzar(dt, ahora) {
 
   while (iAcomp < acompanamiento.length && acompanamiento[iAcomp].t <= tiempo) {
     const n = acompanamiento[iAcomp++];
-    if (ajustes.sonido === 'piano') piano.pulsar(n.p, n.v, n.d / v);
+    if (sonido === 'piano') piano.pulsar(n.p, n.v, n.d / v);
   }
 
-  if (ajustes.modo === 'tocar') {
+  if (modo === 'tocar') {
     while (iPerdida < mias.length && mias[iPerdida].t < tiempo - (margen() + retraso()) * v) {
       if (!hechas.has(mias[iPerdida++])) marcador.fallos++;
     }
@@ -311,8 +377,15 @@ function avanzar(dt, ahora) {
 
   sincronizarAudio();
 
-  if (bucle.a !== null && bucle.b !== null) {
-    const terminado = ajustes.modo === 'esperar'
+  if (leccion) {
+    // El paso acaba cuando ya no puede llegar ninguna pulsación más.
+    const tope = mias.length ? mias[mias.length - 1].t + (margen() + retraso()) * v + 0.05 : 0;
+    if (!esperando && (modo !== 'esperar' || iGrupo >= grupos.length) && tiempo >= Math.max(leccion.fin, tope)) {
+      reproducir(false);
+      entrenador.terminado(marcador);
+    }
+  } else if (bucle.a !== null && bucle.b !== null) {
+    const terminado = modo === 'esperar'
       ? tiempo >= bucle.b && (iGrupo >= grupos.length || grupos[iGrupo].t >= bucle.b)
       : tiempo >= bucle.b;
     if (terminado) saltar(bucle.a);
@@ -324,7 +397,7 @@ function avanzar(dt, ahora) {
 function sincronizarAudio() {
   // Se para un poco antes del final: darle a play a un audio acabado lo reinicia.
   const fin = Math.min(cancion.duracion, audio.duration || cancion.duracion) - 0.1;
-  const debeSonar = sonando && ajustes.sonido === 'original' && !esperando && tiempo >= 0 && tiempo < fin;
+  const debeSonar = sonando && sonidoActual() === 'original' && !esperando && tiempo >= 0 && tiempo < fin;
   if (!debeSonar) {
     if (!audio.paused) audio.pause();
     return;
@@ -351,7 +424,7 @@ function bajarTecla(p, fuerza = 80) {
   if (!sonando) return;
 
   const v = velocidad();
-  if (ajustes.modo === 'esperar') {
+  if (modoActual() === 'esperar') {
     const grupo = grupos[iGrupo];
     const cerca = grupo && (esperando || grupo.t - tiempo < 0.5 * v);
     // Un acorde "arpegiado" llega repartido en varios grupos muy seguidos.
@@ -361,7 +434,7 @@ function bajarTecla(p, fuerza = 80) {
       marcador.fallos++;
       malas.add(p);
     }
-  } else if (ajustes.modo === 'tocar') {
+  } else if (modoActual() === 'tocar') {
     let mejor = null;
     const cuando = tiempo - retraso() * v; // la pulsación, sin el retraso del equipo
     for (let i = primeraDesde(mias, cuando - margen() * v); i < mias.length && mias[i].t <= cuando + margen() * v; i++) {
@@ -509,7 +582,7 @@ function medidas() {
 function objetivo() {
   const mapa = new Map();
   if (!cancion) return mapa;
-  if (ajustes.modo === 'esperar') {
+  if (modoActual() === 'esperar') {
     const grupo = grupos[iGrupo];
     if (grupo) grupo.notas.forEach((n) => mapa.set(n.p, n.m));
   } else {
@@ -561,7 +634,7 @@ function dibujar() {
     if (!k) continue;
     const abajo = suelo - (n.t - tiempo) * pps;
     const h = Math.max(n.d * pps - 2, 8);
-    const esMia = ajustes.mano === 'ambas' || n.m === ajustes.mano;
+    const esMia = manoActual() === 'ambas' || n.m === manoActual();
     g2d.globalAlpha = esMia ? (hechas.has(n) ? 0.45 : 1) : 0.22;
     g2d.fillStyle = color[n.m][k.negra ? 1 : 0];
     g2d.beginPath();
@@ -593,7 +666,7 @@ function dibujar() {
       if (abajo) relleno = malas.has(p) ? '#e5606b' : mano ? '#4cc38a' : '#a7b1cc';
 
       // Late mientras se espera; se ve apagada si la nota aún tarda.
-      const lejana = ajustes.modo === 'esperar' && grupos[iGrupo]?.t - tiempo > 0.8;
+      const lejana = modoActual() === 'esperar' && grupos[iGrupo]?.t - tiempo > 0.8;
       g2d.fillStyle = relleno;
       g2d.globalAlpha = mano && !abajo ? (esperando ? latido : lejana ? 0.45 : 1) : 1;
       g2d.beginPath();
@@ -620,9 +693,9 @@ function pintarPista() {
     html = calibrando.grave === null
       ? 'Pulsa la tecla más grave (izquierda del todo)'
       : 'Ahora la más aguda (derecha del todo)';
-  } else if (cancion && ajustes.modo !== 'escuchar') {
+  } else if (cancion && modoActual() !== 'escuchar') {
     const grupo = grupos[primeraDesde(grupos, tiempo - 0.01)];
-    const siguiente = ajustes.modo === 'esperar' ? grupos[iGrupo] : grupo;
+    const siguiente = modoActual() === 'esperar' ? grupos[iGrupo] : grupo;
     if (siguiente) {
       const partes = ['I', 'D']
         .map((m) => [m, siguiente.notas.filter((n) => n.m === m).map((n) => nombre(n.p)).join(' · ')])
@@ -630,7 +703,7 @@ function pintarPista() {
         .map(([m, texto]) => `<span class="${m}">${texto}</span>`);
       html = `<small>${esperando ? 'Pulsa' : 'Siguiente'}</small>${partes.join('<span class="mas">+</span>')}`;
     } else {
-      html = 'Canción terminada';
+      html = leccion ? '' : 'Canción terminada';
     }
   }
   if (html !== ultimaPista) {
@@ -645,7 +718,7 @@ function pintarEstado() {
   if (document.activeElement !== $('barra')) $('barra').value = tiempo;
   const { aciertos, fallos } = marcador;
   const total = aciertos + fallos;
-  $('marcador').textContent = total && ajustes.verMarcador && ajustes.modo !== 'escuchar'
+  $('marcador').textContent = total && ajustes.verMarcador && modoActual() !== 'escuchar'
     ? `Aciertos ${aciertos} · Fallos ${fallos} · ${Math.round((100 * aciertos) / total)}%`
     : '';
 }
@@ -721,12 +794,22 @@ function cambiar(clave, valor) {
   guardar();
   reflejar(clave);
   if (['modo', 'mano', 'nivel', 'rango'].includes(clave)) {
-    preparar();
-    marcador = { aciertos: 0, fallos: 0 };
-    saltar(tiempo);
+    volverARepartir(clave);
   }
   aplicarAjuste(clave);
   panel.repintar();
+}
+
+/** Tras cambiar qué se toca: vuelve a repartir las notas o rehace la lección. */
+function volverARepartir(clave) {
+  marcador = { aciertos: 0, fallos: 0 };
+  // Cambiar de modo o de nivel cambia la lección; el resto solo cambia las notas.
+  if (clave === 'modo' || clave === 'nivel') {
+    reproducir(false);
+    if (entrenar()) return;
+  }
+  preparar();
+  saltar(leccion ? leccion.desde - ENTRADA : tiempo);
 }
 
 /** Efectos que no salen solos al volver a dibujar. */
@@ -820,6 +903,8 @@ function conectarControles() {
     calibrando = calibrando ? null : { grave: null };
     e.currentTarget.classList.toggle('marcado', !!calibrando);
   });
+  $('pasoAnterior').addEventListener('click', () => entrenador.anterior());
+  $('pasoSiguiente').addEventListener('click', () => entrenador.saltar());
 
 
   // Sin teclado MIDI: se puede probar con el ratón o con las teclas del PC.
@@ -852,7 +937,10 @@ function conectarControles() {
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) reproducir(!sonando);
-    } else if (e.code === 'KeyZ') octava = Math.max(octava - 12, 24);
+    } else if (e.code === 'Enter' && !e.target.matches('button') && entrenador.tarjetaVisible()) {
+      if (!e.repeat) entrenador.seguir();
+    } else if (e.code === 'Escape') entrenador.pausar();
+    else if (e.code === 'KeyZ') octava = Math.max(octava - 12, 24);
     else if (e.code === 'KeyX') octava = Math.min(octava + 12, 96);
     else if (FILA.includes(e.code) && !e.repeat) {
       delPc.set(e.code, octava + FILA.indexOf(e.code));

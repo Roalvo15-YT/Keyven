@@ -180,17 +180,23 @@
 /* ---------- Modos ---------- */
 
 .bloque > h2.centrado { text-align: center; margin-bottom: 24px; }
-.modos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.modos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .modo { display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: #1f1c25; }
 .modo-arte { display: grid; place-items: center; aspect-ratio: 16 / 9; }
 .modo-arte .ico { width: 56px; height: 56px; stroke-width: 1; }
-.modo:nth-child(1) .modo-arte { background: linear-gradient(135deg, #7b2f6b, #e0706a); }
-.modo:nth-child(2) .modo-arte { background: linear-gradient(135deg, #2c3f8f, #7cc4ff); }
-.modo:nth-child(3) .modo-arte { background: linear-gradient(135deg, #8f4a22, #ffb067); }
+.modo:nth-child(1) .modo-arte { background: linear-gradient(135deg, #1f6b52, #7fd6a8); }
+.modo:nth-child(2) .modo-arte { background: linear-gradient(135deg, #7b2f6b, #e0706a); }
+.modo:nth-child(3) .modo-arte { background: linear-gradient(135deg, #2c3f8f, #7cc4ff); }
+.modo:nth-child(4) .modo-arte { background: linear-gradient(135deg, #8f4a22, #ffb067); }
 .modo h3 { padding: 16px 16px 8px; text-align: center; font-size: 16px; font-weight: 600; }
 .modo ul { flex: 1; list-style: disc; padding: 0 18px 16px 34px; font-size: 13px; color: rgb(255 255 255 / 0.85); }
 .modo li { margin-top: 5px; }
 .modo .pildora { margin: 0 16px 16px; }
+/* Con cuatro en fila quedarían muy estrechas: de dos en dos y con la cabecera más baja. */
+@container (max-width: 960px) {
+  .modos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modo-arte { aspect-ratio: 5 / 2; }
+}
 
 /* ---------- Primeros pasos ---------- */
 

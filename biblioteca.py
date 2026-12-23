@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import threading
 import uuid
@@ -11,6 +12,7 @@ import motor
 
 MAX_TITULO = 200
 MAX_CARPETA = 60
+NIVELES = ("completa", "sencilla")  # los del desplegable «Nivel» de la práctica
 
 _candado = threading.Lock()
 
@@ -77,8 +79,16 @@ def ver():
     return {"carpetas": carpetas, "canciones": canciones}
 
 
+def _anotar_progreso(progreso, nuevo):
+    """El avance del entrenamiento: por cada nivel, una cadena con un 0 o un 1 por paso."""
+    if not (isinstance(nuevo, dict) and nuevo.get("nivel") in NIVELES
+            and isinstance(nuevo.get("hechos"), str) and re.fullmatch(r"[01]{0,4000}", nuevo["hechos"])):
+        raise motor.ErrorMotor("El avance del entrenamiento no es válido.")
+    return {**(progreso or {}), nuevo["nivel"]: nuevo["hechos"]}
+
+
 def cambiar_cancion(video_id, cambios):
-    """Aplica {titulo?, carpeta?, partitura?} a una canción. carpeta=None la deja sin carpeta."""
+    """Aplica {titulo?, carpeta?, partitura?, progreso?} a una canción. carpeta=None la deja sin carpeta."""
     with _candado:
         meta = _leer_meta(video_id)
         if "titulo" in cambios:
@@ -89,6 +99,8 @@ def cambiar_cancion(video_id, cambios):
             meta["carpeta"] = cambios["carpeta"]
         if "partitura" in cambios:
             meta["partitura"] = grabado.validar(cambios["partitura"])
+        if "progreso" in cambios:
+            meta["progreso"] = _anotar_progreso(meta.get("progreso"), cambios["progreso"])
         _escribir(motor.CANCIONES / video_id / "meta.json", meta)
     return meta
 

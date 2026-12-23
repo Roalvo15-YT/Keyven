@@ -21,7 +21,7 @@ export const POR_DEFECTO = Object.freeze({
 });
 
 const OPCIONES = {
-  modo: ['esperar', 'tocar', 'escuchar'],
+  modo: ['entrenar', 'esperar', 'tocar', 'escuchar'],
   mano: ['ambas', 'D', 'I'],
   nivel: ['completa', 'sencilla'],
   sonido: ['piano', 'original', 'nada'],

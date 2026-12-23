@@ -121,6 +121,16 @@
       <h2 class="centrado">Elige cómo practicar</h2>
       <div class="modos">
         <article class="modo">
+          <div class="modo-arte"><svg class="ico"><use href="/iconos.svg#repeat"/></svg></div>
+          <h3>Entrenamiento</h3>
+          <ul>
+            <li>La canción partida en fragmentos</li>
+            <li>Cada mano por separado y luego las dos</li>
+            <li>De despacio a su ritmo, guardando tu avance</li>
+          </ul>
+          <button type="button" class="pildora" data-modo="entrenar">Aprender la canción</button>
+        </article>
+        <article class="modo">
           <div class="modo-arte"><svg class="ico"><use href="/iconos.svg#pause"/></svg></div>
           <h3>Esperar a que pulse</h3>
           <ul>
@@ -231,8 +241,22 @@
       <div id="marcador"></div>
     </div>
 
+    <div id="leccion">
+      <div class="leccion-texto">
+        <strong id="leccionTitulo"></strong>
+        <span id="leccionAyuda"></span>
+      </div>
+      <ol id="leccionPasos" aria-label="Pasos de este trozo"></ol>
+    </div>
+
     <main>
       <canvas id="lienzo"></canvas>
+      <div id="tarjeta" class="tarjeta" role="status" hidden>
+        <h3 id="tarjetaTitulo"></h3>
+        <p id="tarjetaTexto"></p>
+        <div id="tarjetaCuenta" class="tarjeta-cuenta" hidden></div>
+        <div id="tarjetaBotones" class="botones"></div>
+      </div>
       <div id="vacio" class="vacio">
         <svg class="ico grande"><use href="/iconos.svg#music"/></svg>
         <p>Elige una canción arriba para empezar.</p>
@@ -259,17 +283,25 @@
             <svg class="ico"><use href="/iconos.svg#x"/></svg>
           </button>
         </span>
+        <span class="mapa">
+          <button type="button" id="pasoAnterior" class="boton-icono" title="Paso anterior" aria-label="Paso anterior">
+            <svg class="ico"><use href="/iconos.svg#arrow-left"/></svg>
+          </button>
+          <ol id="fragmentos" aria-label="Fragmentos de la canción"></ol>
+          <button type="button" id="pasoSiguiente" class="boton compacto" title="Pasar al paso siguiente sin superar este">Saltar</button>
+        </span>
       </div>
 
       <div class="ajustes">
         <label class="ajuste"><span>Modo</span>
           <select id="modo" data-ajuste="modo">
+            <option value="entrenar">Entrenamiento paso a paso</option>
             <option value="esperar">Esperar a que pulse</option>
             <option value="tocar">Tocar a ritmo</option>
             <option value="escuchar">Solo escuchar</option>
           </select>
         </label>
-        <label class="ajuste"><span>Manos</span>
+        <label class="ajuste" id="ajusteMano"><span>Manos</span>
           <select id="mano" data-ajuste="mano">
             <option value="ambas">Las dos</option>
             <option value="D">Solo derecha</option>
@@ -282,7 +314,7 @@
             <option value="sencilla">Sencilla</option>
           </select>
         </label>
-        <label class="ajuste"><span>Velocidad <output data-valor="velocidad">100%</output></span>
+        <label class="ajuste" id="ajusteVelocidad"><span>Velocidad <output data-valor="velocidad">100%</output></span>
           <input id="velocidad" data-ajuste="velocidad" type="range" min="25" max="150" step="5" value="100">
         </label>
         <label class="ajuste"><span>Sonido</span>
