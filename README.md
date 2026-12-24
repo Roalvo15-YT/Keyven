@@ -3,9 +3,11 @@
 Aprende a tocar en tu teclado MIDI las canciones de piano de YouTube. Pega el enlace: las notas
 caen sobre un teclado en pantalla y la canción espera a que pulses la tecla correcta.
 
-**En vídeo:** [tráiler](https://github.com/Roalvo15-YT/Keyven/releases/download/v1.1.0/keyven-trailer.mp4)
-(50 s) y [ejemplo de uso paso a paso](https://github.com/Roalvo15-YT/Keyven/releases/download/v1.1.0/keyven-ejemplo-de-uso.mp4)
-(1 min 32 s). Son MP4 que se descargan al pulsar. Están grabados con la propia aplicación, con el
+| Tráiler (50 s) | Guía de uso (1 min 32 s) |
+| :---: | :---: |
+| [![Ver el tráiler en YouTube](https://i.ytimg.com/vi/IZnXQpFhjgE/maxresdefault.jpg)](https://www.youtube.com/watch?v=IZnXQpFhjgE) | [![Ver la guía de uso en YouTube](https://i.ytimg.com/vi/ueM4llJKwjk/maxresdefault.jpg)](https://www.youtube.com/watch?v=ueM4llJKwjk) |
+
+Pulsa una imagen para ver el vídeo en YouTube. Están grabados con la propia aplicación, con el
 teclado y la conversión simulados (en un uso real, convertir una canción tarda más).
 
 ## Descargar
