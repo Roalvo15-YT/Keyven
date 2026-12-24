@@ -304,6 +304,8 @@ Los identificadores internos conservan el nombre antiguo, «pianoguia», para no
 
 La interfaz es una sola página con cinco pantallas, escrita en JavaScript sin marcos ni librerías. Sigue una estética sobria, con iconos vectoriales y una portada inspirada en las páginas de lanzamiento de videojuegos.
 
+Para el desarrollo del frontend se ha usado Claude, el asistente de inteligencia artificial de Anthropic.
+
 ### 11.1 Pantallas
 
 | Pantalla | Contenido |
