@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   PASOS, cortarFragmentos, crearPlan, escribirProgreso, evaluar, leerProgreso, siguienteVelocidad,
-  tituloSeccion,
+  tituloSeccion, trasladarProgreso,
 } from '../web/entrenamiento.js';
 
 const nota = (p, t, d = 0.4, m = 'D') => ({ p, t, d, v: 80, m });
@@ -97,4 +97,22 @@ test('el progreso va y vuelve, y se descarta si ya no encaja con la canción', (
   assert.deepEqual(leerProgreso('101', 3), hechos);
   assert.deepEqual(leerProgreso('101', 4), [false, false, false, false]);
   assert.deepEqual(leerProgreso(undefined, 2), [false, false]);
+});
+
+test('cambiar notas de mano no borra los pasos que siguen existiendo', () => {
+  const notas = cancion(6, 'D');
+  const fragmentos = cortarFragmentos(notas);
+  const antes = crearPlan(fragmentos, notas);
+  // En el primer trozo una nota pasa a la izquierda: ahora hay que juntar las dos manos.
+  const ahora = crearPlan(fragmentos, notas.map((n, i) => (i === 1 ? { ...n, m: 'I' } : n)));
+  const hechos = antes.pasos.map((p) => (p.seccion === 0 || p.seccion === 1 ? '1' : '0')).join('');
+
+  const nuevo = trasladarProgreso(antes, ahora, hechos);
+
+  assert.equal(nuevo.length, ahora.pasos.length);
+  const marcados = (seccion) => ahora.secciones[seccion].pasos
+    .filter((i) => nuevo[i] === '1').map((i) => ahora.pasos[i].clave);
+  assert.deepEqual(marcados(0), ['escuchar', 'derecha', 'lento', 'ritmo']);  // izquierda y juntas, por hacer
+  assert.deepEqual(marcados(1), ['escuchar', 'derecha', 'lento', 'ritmo']);
+  assert.equal(trasladarProgreso(antes, ahora, '101'), null);
 });

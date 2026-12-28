@@ -1,0 +1,33 @@
+/* Pestaña Editor: qué mano toca cada nota. */
+.editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.editor-barra {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--borde);
+}
+.editor-barra select { max-width: 320px; }
+.editor-grupo { display: flex; align-items: center; gap: 6px; }
+.editor-barra .tecla-atajo { font-size: 11px; opacity: 0.55; margin-left: 6px; }
+.editor-barra .mano { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.editor-barra .mano.der { background: var(--der); }
+.editor-barra .mano.izq { background: var(--izq); }
+.editor-estado {
+  flex: 1 1 200px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--suave); font-size: 13px; text-align: right;
+}
+
+.editor main { flex: 1; min-height: 0; position: relative; }
+#editorLienzo {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  touch-action: none; user-select: none; cursor: crosshair;
+}
+.editor main .vacio { position: absolute; inset: 0; justify-content: center; }
+
+.editor footer .ayuda { margin-top: 8px; color: var(--suave); font-size: 12px; }
+.editor-zoom { display: flex; align-items: center; gap: 8px; color: var(--suave); font-size: 13px; }
+.editor-zoom input { width: 120px; }
+
+/* Aviso en la pestaña de que quedan cambios sin guardar. */
+#irEditor.pendiente::after {
+  content: ''; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%;
+  background: var(--acento); display: inline-block; vertical-align: middle;
+}

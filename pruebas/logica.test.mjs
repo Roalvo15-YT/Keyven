@@ -175,3 +175,8 @@ test('la mano que se ve en el vídeo manda sobre el reparto calculado', () => {
   const notas = [nota(40, 0), { ...nota(72, 0), mv: 'I' }];
   assert.deepEqual(asignarManos(notas).map((n) => n.m), ['I', 'I']);
 });
+
+test('la mano elegida en el editor manda sobre la del vídeo y la calculada', () => {
+  const notas = [{ ...nota(40, 0), me: 'D' }, { ...nota(72, 0), mv: 'D', me: 'I' }];
+  assert.deepEqual(asignarManos(notas).map((n) => n.m), ['D', 'I']);
+});

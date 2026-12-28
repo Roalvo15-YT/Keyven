@@ -12,6 +12,7 @@ import {
 import { crearPanel, enlazar, reflejar } from './panel.js';
 import { crearConversion } from './conversion.js';
 import { crearPartitura } from './partitura.js';
+import { crearEditor } from './editor.js';
 import { cortarFragmentos, crearPlan } from './entrenamiento.js';
 import { crearEntrenador } from './entrenador.js';
 
@@ -241,6 +242,7 @@ async function listarEnPractica() {
 }
 
 const partitura = crearPartitura({ enPractica: () => cancion?.id });
+const editor = crearEditor({ enPractica: () => cancion?.id, alGuardar: (id) => recargarCancion(id) });
 
 const gestor = crearGestor({
   alAbrir: (id) => abrirPorId(id),
@@ -248,16 +250,24 @@ const gestor = crearGestor({
     partitura.elegir(id);
     mostrarVista('partitura');
   },
+  alEditar: (id) => {
+    editor.elegir(id);
+    mostrarVista('editor');
+  },
   alRenombrar: (meta) => {
     if (cancion?.id !== meta.id) return;
     cancion.titulo = meta.titulo;
     ponerTitulo(meta.titulo);
   },
   alBorrar: (id) => {
+    editor.olvidar(id);
     if (cancion?.id === id) cerrar();
   },
   alLeerManos: (meta) => leerManos(meta),
-  alCambiarManos: (id) => recargarCancion(id),
+  alCambiarManos: (id) => {
+    editor.olvidar(id);
+    return recargarCancion(id);
+  },
   abierta: () => cancion?.id,
 });
 
@@ -304,10 +314,15 @@ const panel = crearPanel({ alDetectar: detectarTeclado, alProbar: probarSonido, 
 const conversion = crearConversion();
 
 const VISTAS = {
-  inicio: 'Inicio', biblioteca: 'Biblioteca', practica: 'Practica', partitura: 'Partitura', ajustes: 'Ajustes',
+  inicio: 'Inicio', biblioteca: 'Biblioteca', practica: 'Practica', editor: 'Editor', partitura: 'Partitura',
+  ajustes: 'Ajustes',
 };
 
 function mostrarVista(nueva) {
+  if (vista === 'editor' && nueva !== 'editor') {
+    editor.ocultar();
+    if (editor.hayCambios()) mensaje('El editor tiene cambios sin guardar.', true);
+  }
   vista = nueva;
   ponerPestana(nueva); // antes de enseñarla: los dibujos miden con su tamaño
   for (const [clave, sufijo] of Object.entries(VISTAS)) {
@@ -320,10 +335,11 @@ function mostrarVista(nueva) {
     calibrando = null;
     $('detectar').classList.remove('marcado');
   }
-  conversion.compacto(['practica', 'partitura', 'ajustes'].includes(nueva));
+  conversion.compacto(['practica', 'editor', 'partitura', 'ajustes'].includes(nueva));
   if (nueva === 'practica') listarEnPractica().catch((e) => mensaje(e.message, true));
   if (nueva === 'biblioteca') gestor.recargar().catch((e) => avisoError(e.message));
   if (nueva === 'partitura') partitura.mostrar();
+  if (nueva === 'editor') editor.mostrar();
   if (nueva === 'ajustes') panel.mostrar();
   if (nueva === 'inicio') inicioMenu.mostrar();
   else inicioMenu.ocultar();
@@ -811,6 +827,7 @@ async function leerManos({ id, titulo }) {
       trabajo = await api(`/api/trabajos/${id}`);
     }
     await conversion.terminar(titulo, trabajo.manos);
+    editor.olvidar(id);
     await recargarCancion(id);
     await gestor.recargar();
   } catch (e) {
@@ -905,6 +922,7 @@ function conectarControles() {
   document.querySelector('.marca').addEventListener('click', () => mostrarVista('inicio'));
   $('irBiblioteca').addEventListener('click', () => mostrarVista('biblioteca'));
   $('irPractica').addEventListener('click', () => mostrarVista('practica'));
+  $('irEditor').addEventListener('click', () => mostrarVista('editor'));
   $('irPartitura').addEventListener('click', () => mostrarVista('partitura'));
   $('irAjustes').addEventListener('click', () => mostrarVista('ajustes'));
   $('elegir').addEventListener('click', () => mostrarVista('biblioteca'));

@@ -20,6 +20,7 @@ import numpy as np  # noqa: E402
 
 import biblioteca  # noqa: E402
 import motor  # noqa: E402
+import partitura  # noqa: E402
 import servidor  # noqa: E402
 
 # Estas pruebas escriben y borran en la carpeta de Keyven. Si otra importó motor antes, este
@@ -356,6 +357,40 @@ class Gestor(unittest.TestCase):
         self.assertEqual((estado, ficha.get("manos"), ficha.get("notas_del_video")), (200, None, None))
         self.assertEqual(motor.leer_cancion(self.ID)["notas"], audio)
         self.assertFalse((self.carpeta / motor.NOTAS_AUDIO).exists())
+
+    def cambiar_manos(self, cambios):
+        return self.pedir("PATCH", f"/api/reparto/{self.ID}", {"cambios": cambios})
+
+    def test_las_manos_elegidas_se_guardan_y_se_quitan(self):
+        audio = [{"p": p, "t": t, "d": 0.4, "v": 80} for p, t in ((40, 0.0), (72, 0.5), (84, 0.5))]
+        (self.carpeta / "notas.json").write_text(json.dumps(audio))
+        manos = lambda: [n.get("me") for n in motor.leer_cancion(self.ID)["notas"]]
+
+        self.assertEqual(self.cambiar_manos([[40, 0.0, "D"], [72, 0.5, "I"]])[0], 200)
+        self.assertEqual(manos(), ["D", "I", None])
+        self.cambiar_manos([[40, 0.0, "I"]])  # lo último que se elige es lo que vale
+        self.assertEqual(manos(), ["I", "I", None])
+        # Las notas guardadas no se tocan: la elección va aparte.
+        self.assertEqual(json.loads((self.carpeta / "notas.json").read_text()), audio)
+
+        # Pasar a las notas del vídeo, que empiezan unos milisegundos distintos, no la pierde.
+        video = [{**n, "t": n["t"] + 0.02, "mv": "D"} for n in audio[:2]]
+        biblioteca.guardar_manos(self.ID, None, del_video=video)
+        self.assertEqual(manos(), ["I", "I"])
+        repartidas = partitura.asignar_manos(motor.leer_cancion(self.ID)["notas"])
+        self.assertEqual([n["m"] for n in repartidas], ["I", "I"])  # manda sobre la del vídeo
+
+        self.assertEqual(self.pedir("DELETE", f"/api/reparto/{self.ID}")[0], 200)
+        self.assertEqual(manos(), [None, None])
+
+    def test_rechaza_manos_mal_puestas_y_admite_canciones_grandes(self):
+        for cambios in (None, [], [[40, 0.0, "X"]], [[40.5, 0.0, "I"]], [[40, -1, "I"]], [[40, 0.0]]):
+            self.assertEqual(self.cambiar_manos(cambios)[0], 400, cambios)
+        self.assertFalse((self.carpeta / motor.REPARTO).exists())
+        muchos = [[60, i / 10, "I"] for i in range(5000)]  # pasa de largo el límite de las demás órdenes
+        self.assertEqual(self.cambiar_manos(muchos)[0], 200)
+        self.assertEqual(len(motor.leer_reparto(self.ID)), 5000)
+        biblioteca.quitar_reparto(self.ID)
 
     def test_quitar_las_notas_inventadas(self):
         ataques = np.zeros((300, 88))

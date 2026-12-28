@@ -4,7 +4,7 @@
 
 ## 1. Resumen
 
-Keyven es una aplicación para Windows que convierte un vídeo de piano de YouTube en una lección interactiva para teclado MIDI. Está publicada en GitHub con licencia MIT; la versión actual, la 1.1.2, toma las notas del propio vídeo cuando este las muestra con claridad y, si no, limpia las que inventa el reconocimiento del audio.
+Keyven es una aplicación para Windows que convierte un vídeo de piano de YouTube en una lección interactiva para teclado MIDI. Está publicada en GitHub con licencia MIT; la versión actual, la 1.2.0, permite corregir a mano qué mano toca cada nota de una canción ya convertida.
 
 El usuario pega un enlace y el programa descarga el audio, lo transcribe a notas con una red neuronal y las muestra cayendo sobre un teclado en pantalla. La canción espera hasta que se pulsa la tecla correcta. Además genera una partitura para piano exportable a PDF.
 
@@ -13,11 +13,11 @@ Todo el procesamiento ocurre en el ordenador del usuario. Un ejecutable de unos 
 | Dato | Valor |
 | --- | --- |
 | Nombre | Keyven (inicialmente «Piano Guía») |
-| Versión | 1.1.2 |
+| Versión | 1.2.0 |
 | Plataforma | Windows 10 u 11 de 64 bits, con Chrome o Edge |
 | Lenguajes | Python, JavaScript, HTML y CSS, C# |
-| Tamaño del código | Unas 10.900 líneas en 44 ficheros (programa, pruebas y estilos) |
-| Pruebas automáticas | 67 en Python y 37 en JavaScript |
+| Tamaño del código | Unas 11.700 líneas en 46 ficheros (programa, pruebas y estilos) |
+| Pruebas automáticas | 69 en Python y 39 en JavaScript |
 | Primera instalación | Unos 600 MB de descarga; 2 min 19 s en la prueba realizada |
 | Repositorio | [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) |
 | Licencia | MIT |
@@ -52,7 +52,7 @@ Obtener, a partir de un enlace, una guía de práctica sincronizada con el audio
 
 ## 3. Requisitos
 
-Los requisitos se fueron fijando por iteraciones a partir de las peticiones del usuario; todos los de esta lista están implementados en la versión 1.1.2.
+Los requisitos se fueron fijando por iteraciones a partir de las peticiones del usuario; todos los de esta lista están implementados en la versión 1.2.0.
 
 ### 3.1 Funcionales
 
@@ -74,6 +74,7 @@ Los requisitos se fueron fijando por iteraciones a partir de las peticiones del 
 | RF-14 | Desinstalarse, conservando las canciones si se desea |
 | RF-15 | Aprender una canción con un entrenamiento guiado por fragmentos y guardar el avance |
 | RF-16 | Usar las manos y, si se ven bien, las notas que muestra el vídeo; si no, reconocerlas del audio y repartirlas automáticamente |
+| RF-17 | Corregir a mano qué mano toca cada nota de una canción convertida |
 
 ### 3.2 No funcionales
 
@@ -204,6 +205,12 @@ Se probó con 19 vídeos: en los 10 con dos colores por mano se leyeron, y los 9
 
 Con esos mismos 19 vídeos, en 6 la canción sigue las notas del vídeo, en 4 se leen solo las manos y los otros 9 quedan igual. Como comprobación aparte se mira si la tecla dibujada en el teclado se enciende al empezar cada nota: en las 6 canciones pasa del 63-99 % de las notas del audio al 94-100 % de las del vídeo (en la que motivó el cambio, del 92 % al 100 %).
 
+### 6.7 Manos corregidas a mano
+
+La pestaña **Editor** muestra la canción en vertical, con las notas del color de su mano sobre un teclado, y permite cambiarlas una a una o por recuadros, escuchando el audio original. Las elecciones se guardan en `reparto.json` como `[tecla, inicio, mano]`, aparte de `notas.json`. Al leer la canción se apunta en cada nota (`me`) casando la tecla y el inicio con un margen de 60 ms, de modo que no se pierden aunque las notas pasen a ser las del vídeo o las del audio.
+
+Al repartir manda, por este orden, la mano elegida en el editor, la vista en el vídeo (`mv`) y la calculada. Al guardar se rehace la partitura y el avance del entrenamiento se lleva al plan nuevo: un paso superado lo sigue estando en su mismo trozo, y los que antes no existían quedan por hacer.
+
 ## 7. Aceleración por hardware
 
 La aplicación detecta la tarjeta gráfica y la usa por defecto; si algo falla, baja al siguiente motor sin que la conversión se pierda. El resultado musical es el mismo en todos.
@@ -282,6 +289,8 @@ Dos ajustes evitan fallos de Verovio: solo se dibuja una partitura a la vez y la
 | `GET /api/trabajos/{id}` | Fase y avance de una conversión |
 | `POST /api/manos/{id}` | Encola la lectura de las manos del vídeo de una canción ya convertida |
 | `DELETE /api/manos/{id}` | Vuelve al reparto automático |
+| `PATCH /api/reparto/{id}` | Guarda las manos elegidas en el editor: `{cambios: [[tecla, inicio, mano]]}` |
+| `DELETE /api/reparto/{id}` | Olvida las manos elegidas |
 | `GET /api/sistema` | Gráfica, versiones, espacio y registro |
 | `GET /api/salida` | Espera larga con la que la página sabe si debe cerrarse |
 | `POST /api/canciones` | Encola un enlace: `{url, dispositivo}` |
@@ -310,7 +319,8 @@ Todo lo que crea Keyven vive en `%USERPROFILE%\.pianoguia`, salvo el icono del e
   herramientas\   uv.exe
   modelos\        piano_transcription.pth y .onnx
   canciones\<id>\ audio.m4a, notas.json, notas.mid,
-                  partitura.musicxml, meta.json, notas_audio.json
+                  partitura.musicxml, meta.json, notas_audio.json,
+                  reparto.json
   cache\          cachés del descargador y de Deno
   carpetas.json   carpetas de la biblioteca
   instalado.txt   marca de instalación completa
@@ -323,6 +333,7 @@ Todo lo que crea Keyven vive en `%USERPROFILE%\.pianoguia`, salvo el icono del e
 | `meta.json` | `id`, `titulo`, `duracion`, `fecha` y, opcionales, `carpeta`, `partitura`, `progreso`, `manos` y `notas_del_video` |
 | `notas.json` | Lista de `{p, t, d, v}`; `mv` si la mano se ha visto en el vídeo |
 | `notas_audio.json` | Solo si las notas son las del vídeo: las reconocidas en el audio |
+| `reparto.json` | Solo si se han corregido manos en el editor: lista de `[tecla, inicio, mano]` |
 | `carpetas.json` | Lista de `{id, nombre}` |
 | Navegador (`localStorage`) | Ajustes (`pianoguia`) y última canción (`pianoguia-ultima`) |
 
@@ -332,7 +343,7 @@ Los identificadores internos conservan el nombre antiguo, «pianoguia», para no
 
 ## 11. Interfaz web
 
-La interfaz es una sola página con cinco pantallas, escrita en JavaScript sin marcos ni librerías. Sigue una estética sobria, con iconos vectoriales y una portada inspirada en las páginas de lanzamiento de videojuegos.
+La interfaz es una sola página con seis pantallas, escrita en JavaScript sin marcos ni librerías. Sigue una estética sobria, con iconos vectoriales y una portada inspirada en las páginas de lanzamiento de videojuegos.
 
 Para el desarrollo del frontend se ha usado Claude, el asistente de inteligencia artificial de Anthropic.
 
@@ -343,6 +354,7 @@ Para el desarrollo del frontend se ha usado Claude, el asistente de inteligencia
 | Inicio | Portada animada, carrusel de hasta 24 canciones, demostración, cuatro formas de practicar y guía en tres pasos |
 | Biblioteca | Carpetas laterales, alta por enlace, búsqueda, orden y acciones por canción; admite arrastrar a carpetas |
 | Práctica | Selector de canción, indicación de la siguiente nota, lienzo, transporte, bucle A/B y controles; en el entrenamiento, la lección, el mapa de fragmentos y la tarjeta de resultado |
+| Editor | Selector de canción, notas en vertical con el color de cada mano, selección por clic o recuadro, deshacer y rehacer, audio original y guardado |
 | Partitura | Vista de las páginas, ajustes de compás, figuras y versión, y descarga en PDF |
 | Ajustes | Tres apartados: estilo, interfaz y técnico |
 
@@ -356,7 +368,7 @@ Las carátulas y la portada se dibujan en lienzo a partir de las notas de cada c
 | Interfaz | Tamaño de cada pestaña y de la barra (80 a 150 %); pantalla de arranque; animaciones; nombres de notas y teclas; segundos de anticipación; altura del teclado; marcador |
 | Técnico | Gráfica o procesador; entrada y canal MIDI; octava; tamaño del teclado; volúmenes; margen de acierto; compensación de retraso; datos del sistema, carpeta, registro y desinstalación |
 
-Tamaños de fábrica: inicio 130 %, biblioteca 115 %, práctica 100 %, partitura 100 %, ajustes 130 % y barra superior 130 %. Los ajustes se guardan en el navegador y, al leerlos, solo se aceptan valores válidos.
+Tamaños de fábrica: inicio 130 %, biblioteca 115 %, práctica 100 %, editor 100 %, partitura 100 %, ajustes 130 % y barra superior 130 %. Los ajustes se guardan en el navegador y, al leerlos, solo se aceptan valores válidos.
 
 ### 11.3 Módulos
 
@@ -365,6 +377,7 @@ Tamaños de fábrica: inicio 130 %, biblioteca 115 %, práctica 100 %, partitura
 | `app.js` | Navegación, reloj de la canción, práctica, MIDI y dibujo |
 | `logica.js` | Lógica musical sin pantalla: manos, limpieza, rango, filtros |
 | `entrenamiento.js` y `entrenador.js` | Entrenamiento: corte en fragmentos, evaluación y lección en pantalla |
+| `editor.js` | Editor de manos: dibujo, selección, historial y guardado |
 | `sonido.js` | Síntesis de los pianos |
 | `config.js` | Ajustes, temas y tamaños |
 | `inicio.js` y `conversion.js` | Menú de inicio y animación de progreso |
@@ -491,7 +504,7 @@ Keyven no usa cuentas ni recoge datos, y su servidor solo es accesible desde el 
 | Acceso desde la red | Solo escucha en `127.0.0.1` |
 | Una web ajena que apunte su dominio a este PC (*DNS rebinding*) | Toda petición debe llevar `localhost` o `127.0.0.1` como `Host` |
 | Una web ajena que intente borrar o desinstalar | Se comprueba `Origin` y se exige JSON; desinstalar pide además confirmación |
-| Peticiones enormes | Cuerpo limitado a 10.000 bytes |
+| Peticiones enormes | Cuerpo limitado a 10.000 bytes (1 MB solo para guardar las manos del editor) |
 | Leer ficheros del equipo | Solo se sirven ficheros de `web/`; los identificadores de canción se validan |
 | Direcciones arbitrarias | Solo enlaces de YouTube, reconstruidos a partir del identificador |
 
@@ -513,19 +526,19 @@ Descargar vídeos puede estar limitado por las condiciones de YouTube y los dere
 
 ## 15. Pruebas y resultados
 
-Las 104 pruebas automáticas pasan (67 en Python y 37 en JavaScript). La instalación desde cero se ensayó, con la versión 1.0.0, en un equipo limpio simulado.
+Las 108 pruebas automáticas pasan (69 en Python y 39 en JavaScript). La instalación desde cero se ensayó, con la versión 1.0.0, en un equipo limpio simulado.
 
 ### 15.1 Pruebas automáticas
 
 | Fichero | Pruebas | Qué comprueba |
 | --- | --- | --- |
-| `prueba_servidor.py` | 39 | Enlaces, API, seguridad, cierre, elección de motor, biblioteca y desinstalación |
+| `prueba_servidor.py` | 45 | Enlaces, API, seguridad, cierre, elección de motor, biblioteca, manos y desinstalación |
 | `prueba_partitura.py` | 10 | Reparto de manos, compases, opciones, versión sencilla, hojas y PDF |
 | `prueba_manos.py` | 6 | Lectura de manos y notas en tutoriales dibujados por la propia prueba, y rechazo cuando no se ven o no cuadran |
 | `prueba_desinstalar.py` | 8 | Qué se borra, qué se conserva y qué no se toca |
-| `logica.test.mjs` | 21 | Manos, limpieza, rango del teclado, pulsaciones y filtros |
+| `logica.test.mjs` | 22 | Manos, limpieza, rango del teclado, pulsaciones y filtros |
 | `config.test.mjs` | 6 | Carga y validación de ajustes |
-| `entrenamiento.test.mjs` | 10 | Corte en fragmentos, pasos de la lección, evaluación, velocidad y progreso |
+| `entrenamiento.test.mjs` | 11 | Corte en fragmentos, pasos de la lección, evaluación, velocidad y progreso |
 
 ```powershell
 & "$env:USERPROFILE\.pianoguia\venv\Scripts\python.exe" -m unittest pruebas/prueba_servidor.py pruebas/prueba_partitura.py pruebas/prueba_desinstalar.py pruebas/prueba_manos.py
@@ -590,6 +603,18 @@ Las notas leídas del vídeo y la limpieza del reconocimiento se midieron sobre 
 | Volver a las notas del audio desde la Biblioteca | Se deshace sin perder nada |
 | Programa extraído del ejecutable en una carpeta vacía y sobre una de la 1.1.1 | Incluye los cambios y arranca |
 
+### 15.7 Versión 1.2.0
+
+El editor se probó en el navegador sobre una copia de una canción, con la interfaz al 100 y al 130 %.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Clic, recuadro, teclas, deshacer y rehacer | Cambian las notas señaladas |
+| Guardar | Las manos se ven en la práctica, la partitura se rehace y el avance del entrenamiento se conserva |
+| Cambiar de canción con cambios sin guardar | Pregunta si guardarlos o descartarlos |
+| Quitar los cambios | Vuelven las manos de antes |
+| Guardar en una instalación real | Funciona tras reiniciar Keyven |
+
 ## 16. Evolución del proyecto e incidencias resueltas
 
 El programa creció por iteraciones cortas: cada petición del usuario se implementó y se revisó antes de pasar a la siguiente.
@@ -615,6 +640,7 @@ El programa creció por iteraciones cortas: cada petición del usuario se implem
 | 15 | Modo de entrenamiento paso a paso, publicado como versión 1.1.0 |
 | 16 | Mejor reparto de las manos y lectura de las manos del vídeo, publicado como versión 1.1.1 |
 | 17 | Notas leídas del vídeo y limpieza de las notas de más, publicado como versión 1.1.2 |
+| 18 | Editor para corregir qué mano toca cada nota, publicado como versión 1.2.0 |
 
 ### 16.2 Incidencias
 
@@ -675,6 +701,7 @@ Keyven sirve bien para piano solo; fuera de ese caso la transcripción pierde ca
 - El compás y las figuras son estimaciones, y también el reparto de manos cuando el vídeo no lo enseña; no se indica la digitación.
 - Las manos del vídeo no se leen si los dos colores son muy parecidos, cambian a mitad de la canción o el teclado se ve en perspectiva o tapado.
 - El entrenamiento corta por tiempo y pausas, no por compases ni estrofas.
+- El editor solo cambia de mano: no corrige teclas ni duraciones.
 - Solo Windows de 64 bits con Chrome o Edge.
 - La primera conversión con la gráfica tarda bastante más, porque hay que preparar el modelo.
 - El ejecutable no está firmado.
@@ -687,9 +714,9 @@ Keyven sirve bien para piano solo; fuera de ese caso la transcripción pierde ca
 | Pantalla de falta de Visual C++ | Sin probar |
 | Descargar una canción completa en una instalación pública nueva | Solo se comprobó la lectura del vídeo |
 | Opción «Actualizar descargas de YouTube» del menú | Solo se ensayó la orden, sin instalar |
-| Instalación desde cero con el ejecutable 1.1.2 | Solo se comprobó que extrae el programa; el ensayo completo fue con la 1.0.0 |
+| Instalación desde cero con el ejecutable 1.2.0 | Solo se comprobó que extrae el programa; el ensayo completo fue con la 1.0.0 |
 | Entrenamiento con un teclado MIDI real y de oído | Solo con pulsaciones simuladas |
-| Actualizar a la 1.1.2 con el ejecutable descargado de GitHub | Solo se ensayó la extracción sobre una carpeta de la 1.1.1 |
+| Actualizar a la 1.2.0 con el ejecutable descargado de GitHub | Solo se ensayó la extracción sobre una carpeta de la 1.1.2 |
 
 ### 18.3 Posibles líneas de mejora
 
@@ -710,17 +737,17 @@ El número entre paréntesis son las líneas de cada fichero.
 ```text
 Keyven/
   lanzador/     PianoGuia.cs (312), Instalador.cs (485)
-  servidor.py (503)      motor.py (481)        partitura.py (599)
-  biblioteca.py (188)    grabado.py (118)      onnx_modelo.py (76)
+  servidor.py (511)      motor.py (562)        partitura.py (599)
+  biblioteca.py (220)    grabado.py (118)      onnx_modelo.py (76)
   equipo.py (70)         sistema.py (69)       descargar_modelo.py (48)
   desinstalar.py (145)   manos_video.py (763)
-  web/          index.html (706), app.js (1023), estilo.css (568),
-                inicio.js (354), entrenador.js (270), conversion.js (245),
-                logica.js (306), inicio.css (216), sonido.js (211),
-                gestor.js (211), config.js (164), panel.js (153),
-                entrenamiento.js (149), ui.js (134), partitura.js (126),
-                panel.css (94), conversion.css (39),
-                favicon.svg, iconos.svg, keyven.woff2
+  web/          index.html (761), app.js (1041), editor.js (585),
+                estilo.css (568), inicio.js (354), logica.js (306),
+                entrenador.js (270), conversion.js (245), inicio.css (216),
+                gestor.js (214), sonido.js (211), entrenamiento.js (164),
+                config.js (164), panel.js (153), ui.js (134),
+                partitura.js (126), panel.css (94), conversion.css (39),
+                editor.css (33), favicon.svg, iconos.svg, keyven.woff2
   pruebas/      8 ficheros
   fuente/       crear_fuente.py (447), Keyven.ttf
   construir.ps1 (95), requirements.txt, README.md, LICENSE
@@ -745,7 +772,8 @@ Keyven/
 3. Conectar el teclado MIDI por USB y permitir su uso en el navegador.
 4. En **Biblioteca**, pegar el enlace de un vídeo de piano.
 5. En **Práctica**, detectar el tamaño del teclado y elegir modo, manos y velocidad; el entrenamiento paso a paso enseña la canción por partes.
-6. Para cerrar, cerrar la pestaña o usar **Salir** en el icono junto al reloj.
+6. Si alguna nota está en la mano que no es, corregirla en **Editor**.
+7. Para cerrar, cerrar la pestaña o usar **Salir** en el icono junto al reloj.
 
 ### Anexo D. Controles sin teclado MIDI
 

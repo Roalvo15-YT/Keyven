@@ -10,7 +10,7 @@ export const POR_DEFECTO = Object.freeze({
   tema: 'oscuro', acento: '#5b8cff', colorDer: '#5aa7ff', colorIzq: '#f0a35e',
   portada: 'atardecer', formaNotas: 'redondas',
   // Interfaz
-  escalaInicio: 130, escalaBiblioteca: 115, escalaPractica: 100, escalaPartitura: 100,
+  escalaInicio: 130, escalaBiblioteca: 115, escalaPractica: 100, escalaEditor: 100, escalaPartitura: 100,
   escalaAjustes: 130, escalaBarra: 130,
   alAbrir: 'inicio', nombresNotas: true, nombresTeclas: true, segundosVista: 3,
   altoTeclado: 'medio', verMarcador: true, animaciones: true,
@@ -38,7 +38,7 @@ const OPCIONES = {
 // Tamaño de cada pestaña y de la barra de arriba, en %.
 export const TAMANOS = [80, 90, 100, 115, 130, 150];
 export const CLAVES_TAMANO = [
-  'escalaInicio', 'escalaBiblioteca', 'escalaPractica', 'escalaPartitura', 'escalaAjustes', 'escalaBarra',
+  'escalaInicio', 'escalaBiblioteca', 'escalaPractica', 'escalaEditor', 'escalaPartitura', 'escalaAjustes', 'escalaBarra',
 ];
 for (const clave of CLAVES_TAMANO) OPCIONES[clave] = TAMANOS;
 const LIMITES = {

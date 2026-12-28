@@ -89,6 +89,20 @@ a convertirlas. Con el botón resaltado se usa lo leído en el vídeo; si lo pul
 a las notas del audio y al reparto automático. Si cambian las notas, el avance del entrenamiento
 de esa canción empieza de cero.
 
+### Corregir las manos
+
+Si alguna nota está en la mano que no es, cámbiala en la pestaña **Editor** (o con el botón de
+editar de la canción, en la **Biblioteca**):
+
+- Haz clic en una nota para pasarla a la otra mano.
+- Arrastra un recuadro para marcar varias (con Mayúsculas se suman) y pulsa **I** (izquierda),
+  **D** (derecha) o **X** (intercambiar).
+- La rueda del ratón recorre la canción y la barra espaciadora reproduce el audio desde ahí.
+- **Ctrl+Z** y **Ctrl+Y** deshacen y rehacen, y **Ctrl+S** guarda.
+
+Al guardar cambian la práctica, el entrenamiento y la partitura, sin perder el avance que
+llevabas. **Quitar mis cambios** vuelve a las manos de antes.
+
 ## Canciones y partituras
 
 En **Biblioteca** cada canción tiene botones para practicarla, cambiarle el nombre, moverla a una

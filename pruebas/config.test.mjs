@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 const FABRICA = {
-  escalaInicio: 130, escalaBiblioteca: 115, escalaPractica: 100, escalaPartitura: 100,
+  escalaInicio: 130, escalaBiblioteca: 115, escalaPractica: 100, escalaEditor: 100, escalaPartitura: 100,
   escalaAjustes: 130, escalaBarra: 130,
 };
 const todos = (v) => Object.fromEntries(Object.keys(FABRICA).map((clave) => [clave, v]));

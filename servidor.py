@@ -371,7 +371,8 @@ class Peticion(BaseHTTPRequestHandler):
             largo = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             largo = -1
-        if not 0 <= largo <= 10_000:
+        # El editor manda de una vez todas las notas cambiadas; lo demás son órdenes cortas.
+        if not 0 <= largo <= (1_000_000 if self.path.startswith("/api/reparto/") else 10_000):
             self.close_connection = True
             return self._error(HTTPStatus.BAD_REQUEST, "Petición no válida")
         cuerpo = self.rfile.read(largo)
@@ -438,6 +439,13 @@ class Peticion(BaseHTTPRequestHandler):
                 return self._json(pedir_manos(clave))
             if (metodo, tipo) == ("DELETE", "manos") and clave:
                 return self._json(quitar_manos(clave))
+            if (metodo, tipo) in (("PATCH", "reparto"), ("DELETE", "reparto")) and clave:
+                if metodo == "PATCH":
+                    biblioteca.cambiar_reparto(clave, datos.get("cambios"))
+                else:
+                    biblioteca.quitar_reparto(clave)
+                crear_partitura(clave, lambda *_a, **_k: None)
+                return self._json({})
             if (metodo, tipo) == ("PATCH", "canciones") and clave:
                 return self._json(biblioteca.cambiar_cancion(clave, datos))
             if (metodo, tipo) == ("DELETE", "canciones") and clave:

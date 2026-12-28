@@ -141,6 +141,21 @@ export function siguienteVelocidad(actual, meta, aprobado, suspensos) {
   return suspensos >= 2 ? Math.max(40, actual - 10) : actual;
 }
 
+/**
+ * El avance tras cambiar de mano algunas notas: cada paso superado lo sigue estando en su
+ * mismo trozo. Los pasos que antes no existían quedan por hacer. Devuelve null si la
+ * cadena no era de ese plan.
+ */
+export function trasladarProgreso(antes, ahora, cadena) {
+  if (cadena?.length !== antes.pasos.length) return null;
+  const marca = (plan, { seccion, clave }) => {
+    const { tipo, primero, ultimo } = plan.secciones[seccion];
+    return `${tipo} ${primero} ${ultimo} ${clave}`;
+  };
+  const hechos = new Set(antes.pasos.filter((_, i) => cadena[i] === '1').map((paso) => marca(antes, paso)));
+  return ahora.pasos.map((paso) => (hechos.has(marca(ahora, paso)) ? '1' : '0')).join('');
+}
+
 /** El progreso se guarda como una cadena de unos y ceros, uno por paso. */
 export function leerProgreso(cadena, cuantos) {
   return cadena?.length === cuantos ? [...cadena].map((c) => c === '1') : Array(cuantos).fill(false);

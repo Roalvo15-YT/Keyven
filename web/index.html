@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/inicio.css">
   <link rel="stylesheet" href="/panel.css">
   <link rel="stylesheet" href="/conversion.css">
+  <link rel="stylesheet" href="/editor.css">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -23,6 +24,9 @@
       </button>
       <button type="button" id="irPractica">
         <svg class="ico"><use href="/iconos.svg#music"/></svg>Práctica
+      </button>
+      <button type="button" id="irEditor">
+        <svg class="ico"><use href="/iconos.svg#square-pen"/></svg>Editor
       </button>
       <button type="button" id="irPartitura">
         <svg class="ico"><use href="/iconos.svg#file-music"/></svg>Partitura
@@ -364,6 +368,53 @@
     </footer>
   </section>
 
+  <section id="vistaEditor" class="editor" hidden>
+    <div class="editor-barra">
+      <select id="editorCancion" aria-label="Canción" disabled></select>
+      <div class="editor-grupo">
+        <button type="button" id="editorIzq" class="boton compacto" disabled><i class="mano izq"></i>Izquierda<span class="tecla-atajo">I</span></button>
+        <button type="button" id="editorDer" class="boton compacto" disabled><i class="mano der"></i>Derecha<span class="tecla-atajo">D</span></button>
+        <button type="button" id="editorCambiar" class="boton compacto" disabled><svg class="ico"><use href="/iconos.svg#repeat"/></svg>Cambiar<span class="tecla-atajo">X</span></button>
+      </div>
+      <div class="editor-grupo">
+        <button type="button" id="editorDeshacer" class="boton-icono borde" disabled title="Deshacer (Ctrl+Z)" aria-label="Deshacer">
+          <svg class="ico"><use href="/iconos.svg#undo-2"/></svg>
+        </button>
+        <button type="button" id="editorRehacer" class="boton-icono borde" disabled title="Rehacer (Ctrl+Y)" aria-label="Rehacer">
+          <svg class="ico"><use href="/iconos.svg#redo-2"/></svg>
+        </button>
+      </div>
+      <span id="editorEstado" class="editor-estado" role="status"></span>
+        <button type="button" id="editorRestaurar" class="boton compacto" disabled><svg class="ico"><use href="/iconos.svg#rotate-ccw"/></svg>Quitar mis cambios</button>
+        <button type="button" id="editorGuardar" class="boton compacto primario" disabled title="Guardar (Ctrl+S)"><svg class="ico"><use href="/iconos.svg#save"/></svg>Guardar</button>
+    </div>
+
+    <main>
+      <canvas id="editorLienzo"></canvas>
+      <div id="editorVacio" class="vacio" hidden>
+        <svg class="ico grande"><use href="/iconos.svg#square-pen"/></svg>
+        <p>Cuando conviertas una canción podrás corregir aquí qué mano toca cada nota.</p>
+      </div>
+    </main>
+
+    <footer>
+      <div class="transporte">
+        <button type="button" id="editorInicio" class="boton-icono" disabled title="Volver al principio (Inicio)" aria-label="Volver al principio">
+          <svg class="ico"><use href="/iconos.svg#skip-back"/></svg>
+        </button>
+        <button type="button" id="editorPlay" class="redondo" disabled title="Escuchar (barra espaciadora)" aria-label="Escuchar">
+          <svg class="ico relleno"><use href="/iconos.svg#play"/></svg>
+        </button>
+        <span id="editorReloj">0:00</span>
+        <input id="editorBarra" type="range" min="0" max="1" step="0.01" value="0" disabled aria-label="Posición">
+        <span id="editorTotal">0:00</span>
+        <label class="editor-zoom">Alejar <input id="editorZoom" type="range" min="2" max="20" step="0.5" value="6" disabled></label>
+      </div>
+      <div class="ayuda">Clic en una nota: cambia de mano. Arrastra para marcar varias (con Mayúsculas, se suman) y pulsa I o D. Rueda del ratón: moverte por la canción. El punto señala las que has elegido tú.</div>
+      <audio id="editorAudio" preload="metadata"></audio>
+    </footer>
+  </section>
+
   <section id="vistaPartitura" class="partitura" hidden>
     <div class="partitura-barra">
       <label class="ajuste cancion"><span>Canción</span><select id="partituraCancion"></select></label>
@@ -490,6 +541,10 @@
           <div class="opcion">
             <div><strong>Práctica</strong><small>Teclado, notas y controles.</small></div>
             <div class="control"><select data-tamano data-ajuste="escalaPractica" aria-label="Tamaño de Práctica"></select></div>
+          </div>
+          <div class="opcion">
+            <div><strong>Editor</strong><small>Qué mano toca cada nota.</small></div>
+            <div class="control"><select data-tamano data-ajuste="escalaEditor" aria-label="Tamaño del Editor"></select></div>
           </div>
           <div class="opcion">
             <div><strong>Partitura</strong><small>No cambia el tamaño de la hoja en PDF.</small></div>

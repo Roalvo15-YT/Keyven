@@ -1,6 +1,7 @@
 """Gestión de las canciones guardadas: carpetas, nombres y borrado."""
 
 import json
+import math
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ import motor
 MAX_TITULO = 200
 MAX_CARPETA = 60
 NIVELES = ("completa", "sencilla")  # los del desplegable «Nivel» de la práctica
+MAX_CAMBIOS = 20_000  # notas que se pueden cambiar de mano de una vez
 
 _candado = threading.Lock()
 
@@ -139,6 +141,36 @@ def guardar_manos(video_id, manos, mirado=True, del_video=None):
         if not del_video:
             (carpeta / motor.NOTAS_AUDIO).unlink(missing_ok=True)
     return meta
+
+
+def _es_eleccion(cambio):
+    """¿Es [tecla, inicio, mano]?"""
+    if not (isinstance(cambio, list) and len(cambio) == 3):
+        return False
+    tecla, inicio, mano = cambio
+    return (type(tecla) is int and 0 <= tecla <= 127 and type(inicio) in (int, float)
+            and math.isfinite(inicio) and inicio >= 0 and mano in ("I", "D"))
+
+
+def cambiar_reparto(video_id, cambios):
+    """Apunta las manos elegidas en el editor. Lo último que se elige para una nota es lo que vale."""
+    if not (isinstance(cambios, list) and 0 < len(cambios) <= MAX_CAMBIOS and all(map(_es_eleccion, cambios))):
+        raise motor.ErrorMotor("Los cambios de manos no son válidos.")
+    with _candado:
+        _leer_meta(video_id)
+        elegidas = {(tecla, inicio): mano for tecla, inicio, mano in motor.leer_reparto(video_id)}
+        for tecla, inicio, mano in cambios:
+            elegidas.pop((tecla, inicio), None)  # al final, para que mande sobre las anteriores
+            elegidas[tecla, inicio] = mano
+        _escribir(motor.CANCIONES / video_id / motor.REPARTO,
+                  [[tecla, inicio, mano] for (tecla, inicio), mano in elegidas.items()])
+
+
+def quitar_reparto(video_id):
+    """Olvida las manos elegidas: vuelven las del vídeo o las calculadas."""
+    with _candado:
+        _leer_meta(video_id)
+        (motor.CANCIONES / video_id / motor.REPARTO).unlink(missing_ok=True)
 
 
 def borrar_cancion(video_id):

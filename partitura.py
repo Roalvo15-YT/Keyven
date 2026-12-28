@@ -105,8 +105,8 @@ def _mover(mano, notas, t, lado):
 def asignar_manos(notas):
     """Devuelve las notas con "m": "I" o "D".
 
-    Las que traen "mv" (la mano que se ve en el vídeo) se quedan con esa. Para el
-    resto, en cada acorde se prueban todos los cortes (lo grave a la izquierda, lo agudo
+    Las que traen "me" (la mano elegida en el editor) o "mv" (la que se ve en el
+    vídeo) se quedan con esa, por ese orden. Para el resto, en cada acorde se prueban todos los cortes (lo grave a la izquierda, lo agudo
     a la derecha) y se sigue por los que menos esfuerzo piden, así una decisión
     puede depender de lo que viene después.
     """
@@ -166,7 +166,7 @@ def asignar_manos(notas):
     camino = caminos[0]
     for grupo in reversed(grupos):
         izquierda = {id(n) for n in sorted(grupo["notas"], key=lambda n: n["p"])[:camino[4]]}
-        repartidos.append([{**n, "m": n.get("mv") or ("I" if id(n) in izquierda else "D")}
+        repartidos.append([{**n, "m": n.get("me") or n.get("mv") or ("I" if id(n) in izquierda else "D")}
                            for n in grupo["notas"]])
         camino = camino[5]
     return [n for acorde in reversed(repartidos) for n in acorde]

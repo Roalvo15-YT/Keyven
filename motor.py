@@ -266,7 +266,7 @@ class LecturaDeManos:
 
 def _reparto_automatico(notas):
     """Las manos sin mirar el vídeo, en el mismo orden que las notas."""
-    sueltas = [{**{k: v for k, v in n.items() if k != "mv"}, "_i": i} for i, n in enumerate(notas)]
+    sueltas = [{**{k: v for k, v in n.items() if k not in ("mv", "me")}, "_i": i} for i, n in enumerate(notas)]
     manos = [None] * len(notas)
     for n in partitura.asignar_manos(sueltas):
         manos[n["_i"]] = n["m"]
@@ -472,6 +472,32 @@ def soltar(notas):
             n["d"] = round(min(n["d"], ataques[mano][siguiente] - n["t"]), 3)
 
 
+# Las manos que el usuario cambia en el editor, aparte de las notas: [tecla, inicio, "I" o "D"].
+# Así no se pierden aunque las notas pasen a ser las del vídeo o las del audio.
+REPARTO = "reparto.json"
+MARGEN_REPARTO = 0.06  # la misma nota puede empezar unos milisegundos antes o después
+
+
+def leer_reparto(video_id):
+    """Las manos elegidas a mano en esa canción."""
+    try:
+        return json.loads((CANCIONES / video_id / REPARTO).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def poner_reparto(notas, elegidas):
+    """Apunta en "me" la mano elegida para cada nota. Manda sobre la del vídeo y la calculada."""
+    por_tecla = {}
+    for nota in notas:
+        por_tecla.setdefault(nota["p"], []).append(nota)
+    for tecla, inicio, mano in elegidas:
+        cerca = min(por_tecla.get(tecla, ()), key=lambda n: abs(n["t"] - inicio), default=None)
+        if cerca is not None and abs(cerca["t"] - inicio) <= MARGEN_REPARTO:
+            cerca["me"] = mano
+    return notas
+
+
 def leer_cancion(video_id):
     """Canción ya procesada, o None."""
     if not _ID.fullmatch(video_id or ""):
@@ -482,7 +508,7 @@ def leer_cancion(video_id):
         notas = json.loads((carpeta / "notas.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return {**meta, "notas": notas}
+    return {**meta, "notas": poner_reparto(notas, leer_reparto(video_id))}
 
 
 def listar_canciones():

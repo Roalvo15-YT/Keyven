@@ -170,9 +170,9 @@ export function asignarManos(notas) {
   for (let i = grupos.length - 1; i >= 0; i--, camino = camino.previo) {
     const { notas: acorde } = grupos[i];
     const izquierda = new Set([...acorde].sort((a, b) => a.p - b.p).slice(0, camino.corte));
-    // "mv" es la mano que se ve en el vídeo, y manda sobre el reparto calculado.
+    // "me" es la mano elegida en el editor y "mv" la que se ve en el vídeo; mandan por ese orden.
     for (let j = acorde.length - 1; j >= 0; j--) {
-      salida.push({ ...acorde[j], m: acorde[j].mv ?? (izquierda.has(acorde[j]) ? 'I' : 'D') });
+      salida.push({ ...acorde[j], m: acorde[j].me ?? acorde[j].mv ?? (izquierda.has(acorde[j]) ? 'I' : 'D') });
     }
   }
   return salida.reverse();

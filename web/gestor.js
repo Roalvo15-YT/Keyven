@@ -8,12 +8,14 @@ const fecha = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' });
 const duracion = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /**
- * alAbrir(id): practicar esa canción. alPartitura(id): ver su partitura.
+ * alAbrir(id): practicar esa canción. alPartitura(id): ver su partitura. alEditar(id): sus manos.
  * alRenombrar(meta) y alBorrar(id): para que la práctica se entere.
  * alLeerManos(meta): mirar en el vídeo qué mano toca; alCambiarManos(id): han cambiado.
  * abierta(): id de la canción cargada.
  */
-export function crearGestor({ alAbrir, alPartitura, alRenombrar, alBorrar, alLeerManos, alCambiarManos, abierta }) {
+export function crearGestor({
+  alAbrir, alPartitura, alEditar, alRenombrar, alBorrar, alLeerManos, alCambiarManos, abierta,
+}) {
   let datos = { carpetas: [], canciones: [] };
   let actual = 'todas'; // 'todas', 'sueltas' o el id de una carpeta
 
@@ -160,6 +162,7 @@ export function crearGestor({ alAbrir, alPartitura, alRenombrar, alBorrar, alLee
       crear('span', { class: 'acciones' },
         botonIcono('play', 'Practicar', () => alAbrir(cancion.id)),
         botonIcono('file-music', 'Ver partitura', () => alPartitura(cancion.id)),
+        botonIcono('square-pen', 'Editar qué mano toca cada nota', () => alEditar(cancion.id)),
         botonManos(cancion),
         botonIcono('pencil', 'Cambiar nombre', () => renombrar(cancion)),
         botonIcono('folder-input', 'Mover a carpeta', (b) => menuMover(cancion, b)),
