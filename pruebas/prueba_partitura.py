@@ -11,12 +11,18 @@ import xml.etree.ElementTree as ET
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-os.environ.setdefault("PIANOGUIA_HOME", tempfile.mkdtemp())
+CASA = tempfile.mkdtemp()
+os.environ["PIANOGUIA_HOME"] = CASA
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import grabado  # noqa: E402
 import motor  # noqa: E402
 import partitura  # noqa: E402
 import servidor  # noqa: E402
+
+# Estas pruebas escriben y borran en la carpeta de Keyven. Si otra importó motor antes, este
+# seguiría apuntando a la de verdad (pasa con "unittest discover"): se fuerza la temporal.
+motor.BASE = Path(CASA)
+motor.CANCIONES = motor.BASE / "canciones"
 
 
 def nota(p, t, d):
@@ -44,6 +50,25 @@ def marcha(compases=6, negra=0.5):
             if i in (0, 2):
                 notas.append(nota(36 if i == 0 else 43, t, negra * 1.8))
     return notas
+
+
+class Manos(unittest.TestCase):
+    def test_reparte_igual_que_en_la_practica(self):
+        # El mismo caso que en logica.test.mjs: un fraseo grave sobre octavas.
+        riff = [52, 55, 57, 55, 52, 59, 57, 52]
+        notas = [nota(p, i * 0.22, 0.2) for i, p in enumerate(riff)]
+        notas += [nota(p, i * 0.22, 0.2) for i in range(0, 8, 2) for p in (28, 40)]
+        manos = {(n["p"] in riff, n["m"]) for n in partitura.asignar_manos(notas)}
+        self.assertEqual(manos, {(True, "D"), (False, "I")})
+        # Y otro: tras el bajo, de las dos notas la de abajo es de la izquierda.
+        golpes = [(0, [44, 72]), (0.2, [56, 60]), (0.4, [39]), (0.6, [56, 60]), (0.8, [44]), (1.0, [56, 60])]
+        notas = [nota(p, t, 0.7 if p == 72 else 0.05) for t, ps in golpes for p in ps]
+        repartidas = "".join(f"{n['p']}{n['m']} " for n in partitura.asignar_manos(notas))
+        self.assertEqual(repartidas, "44I 72D 56I 60D 39I 56I 60D 44I 56I 60D ")
+
+    def test_la_mano_que_se_ve_en_el_video_manda(self):
+        notas = [nota(40, 0, 0.5), {**nota(72, 0, 0.5), "mv": "I"}]
+        self.assertEqual([n["m"] for n in partitura.asignar_manos(notas)], ["I", "I"])
 
 
 class Escritura(unittest.TestCase):

@@ -48,48 +48,134 @@ export function limpiar(notas) {
   return salida;
 }
 
-const media = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-const acotar = (x, min, max) => Math.min(max, Math.max(min, x));
+// ---------- Reparto entre las dos manos (las mismas reglas que partitura.py) ----------
+
+const exceso = (x, limite) => Math.max(0, x - limite);
+
+const CAMINOS = 32; // repartos a medias que se conservan mientras se avanza
+const REPOSO = { I: 48, D: 72 }; // dónde descansa cada mano
+const ALCANCE = 10; // semitonos que una mano abarca sin moverse de sitio
 
 /**
- * El audio no dice qué mano toca cada nota: se estima. Si el acorde tiene un
- * hueco grande se parte por ahí; si no, va entero a la mano que esté más cerca.
- * Excepción: un acorde medio-grave justo después de un bajo suelto (vals,
- * balada) es acompañamiento de la izquierda.
+ * Lo que le cuesta a una mano tocar esas notas (ordenadas de grave a aguda) y
+ * cómo queda después. `mano.sonando` son las teclas que todavía tiene pulsadas.
+ */
+function mover(mano, notas, t, lado) {
+  // Un bajo que queda fuera del alcance de lo nuevo sigue sonando por el pedal, no por el dedo.
+  const conPedal = (n) => notas.length && n.p <= 47 && t - n.t >= 0.3 && notas[0].p - n.p > 14;
+  const quietas = mano.sonando.filter((n) => n.fin > t + 0.12 && !conPedal(n));
+  if (!notas.length) return { coste: 0, mano: { ...mano, sonando: quietas } };
+  const grave = notas[0].p;
+  const aguda = notas[notas.length - 1].p;
+  const centro = (grave + aguda) / 2;
+  const pasado = t - mano.t;
+
+  // Desplazarse cuesta, y mucho más si hay poco tiempo para llegar.
+  // La mano solo se mueve lo que le falte para alcanzar lo nuevo.
+  const sitio = aguda - grave > ALCANCE ? centro
+    : Math.min(Math.max(mano.p, aguda - ALCANCE / 2), grave + ALCANCE / 2);
+  const salto = exceso(Math.abs(sitio - mano.p), 1);
+  let coste = salto * (0.12 + 0.55 * Math.exp(-pasado / 0.6));
+  if (pasado < 0.25) coste += exceso(salto, 9) * 0.9;
+
+  // Abrir la mano más de una octava es incómodo; más de una décima, imposible.
+  const apertura = aguda - grave;
+  coste += exceso(apertura, 12) * 2.5 + (apertura > 16 ? 40 : 0) + exceso(notas.length, 5) * 40;
+  coste += exceso(notas.length, 3) * 2; // mejor repartir un acorde grande
+
+  // Estirarse para no soltar lo que ya está sonando.
+  // El final de una nota larga suele ser pedal: el dedo se da por suelto antes.
+  const sujetas = quietas.filter((n) => n.t + (n.fin - n.t) * 0.7 > t + 0.12);
+  if (sujetas.length) {
+    coste += 2; // mejor que se mueva la mano que está libre
+    const todas = [...sujetas.map((n) => n.p), grave, aguda];
+    coste += Math.min(10, exceso(Math.max(...todas) - Math.min(...todas), 14)) * 0.9;
+    coste += exceso(sujetas.length + notas.length, 5) * 3;
+  }
+
+  // Cada mano tiene su lado del teclado.
+  for (const n of notas) coste += 0.3 * (lado === 'D' ? exceso(50, n.p) : exceso(n.p, 62));
+
+  return {
+    coste,
+    mano: {
+      p: sitio + 0.15 * (centro - sitio),
+      t,
+      u: centro, // lo último que tocó
+      sonando: [...quietas, ...notas.map((n) => ({ p: n.p, t: n.t, fin: n.t + n.d }))],
+    },
+  };
+}
+
+/**
+ * El audio no dice qué mano toca cada nota: se estima. En cada acorde se prueban
+ * todos los cortes (lo grave a la izquierda, lo agudo a la derecha) y se sigue
+ * por los que menos esfuerzo piden, así una decisión puede depender de lo que
+ * viene después: saltos, aperturas, teclas mantenidas y manos cruzadas.
  */
 export function asignarManos(notas) {
-  let izq = 48;
-  let der = 72;
-  let ultimoBajo = -Infinity;
-  const salida = [];
-  for (const grupo of agrupar(notas)) {
-    const ps = grupo.notas.map((n) => n.p).sort((a, b) => a - b);
-    let hueco = 0;
-    let corte = 0;
-    for (let i = 1; i < ps.length; i++) {
-      if (ps[i] - ps[i - 1] > hueco) {
-        hueco = ps[i] - ps[i - 1];
-        corte = ps[i];
+  const quieta = (p) => ({ p, t: -10, u: -100, sonando: [] });
+  let caminos = [{ coste: 0, I: quieta(REPOSO.I), D: quieta(REPOSO.D), bajo: -10, corte: 0, previo: null }];
+  const grupos = agrupar(notas);
+  for (const grupo of grupos) {
+    const ns = [...grupo.notas].sort((a, b) => a.p - b.p);
+    const siguientes = new Map(); // el mejor camino de cada postura de las manos
+    for (const camino of caminos) {
+      for (let corte = 0; corte <= ns.length; corte++) {
+        const deIzq = ns.slice(0, corte);
+        const deDer = ns.slice(corte);
+        const I = mover(camino.I, deIzq, grupo.t, 'I');
+        const D = mover(camino.D, deDer, grupo.t, 'D');
+        let coste = camino.coste + I.coste + D.coste;
+
+        // Las manos no se cruzan.
+        const arribaIzq = Math.max(...I.mano.sonando.map((n) => n.p));
+        const abajoDer = Math.min(...D.mano.sonando.map((n) => n.p));
+        if (arribaIzq >= abajoDer) coste += 2 + 0.5 * (arribaIzq - abajoDer);
+
+        // Un acorde apretado es de una sola mano.
+        if (deIzq.length && deDer.length) coste += exceso(5, deDer[0].p - deIzq[deIzq.length - 1].p) * 0.4;
+
+        // Una nota suelta pegada a la anterior suele seguir en la misma mano.
+        if (ns.length === 1) {
+          const otra = corte === 1 ? camino.D : camino.I;
+          if (grupo.t - otra.t <= 0.5 && Math.abs(ns[0].p - otra.u) <= 5) coste += 1;
+        }
+
+        // Lo muy grave es de la izquierda.
+        if (deDer.length && deDer[0].p <= 43) coste += 6;
+
+        // Un acorde medio-grave justo después de un bajo (vals, balada) lo acompaña la izquierda.
+        // De dos notas tras un bajo, al menos la de abajo es suya.
+        const medios = ns.filter((n) => n.p <= 67).length;
+        if (ns[0].p > 47 && grupo.t - camino.bajo <= 1.6) {
+          if (medios >= 3 && corte < medios) coste += 9;
+          if (medios === 2 && corte === 0) coste += 6;
+        }
+
+        const bajo = deIzq.length && deIzq[0].p <= 47 ? grupo.t : camino.bajo;
+        const clave = `${Math.round(I.mano.p)},${Math.round(D.mano.p)},${corte}`;
+        const otro = siguientes.get(clave);
+        if (!otro || coste < otro.coste) {
+          siguientes.set(clave, { coste, I: I.mano, D: D.mano, bajo, corte, previo: camino });
+        }
       }
     }
-    const ancho = ps[ps.length - 1] - ps[0];
-    if (!(hueco >= 9 || (ancho > 12 && hueco >= 5))) {
-      const centro = media(ps);
-      const trasBajo = ps.length >= 3 && ps[ps.length - 1] <= 66 && grupo.t - ultimoBajo <= 1.6;
-      corte = trasBajo || Math.abs(centro - izq) < Math.abs(centro - der) ? Infinity : -Infinity;
-    }
-    const deIzq = [];
-    const deDer = [];
-    for (const n of grupo.notas) {
-      const m = n.p < corte ? 'I' : 'D';
-      (m === 'I' ? deIzq : deDer).push(n.p);
-      salida.push({ ...n, m });
-    }
-    if (deIzq.some((p) => p <= 47)) ultimoBajo = grupo.t;
-    if (deIzq.length) izq = acotar(0.7 * izq + 0.3 * media(deIzq), 33, 59);
-    if (deDer.length) der = acotar(0.7 * der + 0.3 * media(deDer), 62, 88);
+    caminos = [...siguientes.values()].sort((a, b) => a.coste - b.coste).slice(0, CAMINOS);
   }
-  return salida;
+
+  // Se deshace el mejor camino de atrás hacia delante para saber cada corte.
+  const salida = [];
+  let camino = caminos[0];
+  for (let i = grupos.length - 1; i >= 0; i--, camino = camino.previo) {
+    const { notas: acorde } = grupos[i];
+    const izquierda = new Set([...acorde].sort((a, b) => a.p - b.p).slice(0, camino.corte));
+    // "mv" es la mano que se ve en el vídeo, y manda sobre el reparto calculado.
+    for (let j = acorde.length - 1; j >= 0; j--) {
+      salida.push({ ...acorde[j], m: acorde[j].mv ?? (izquierda.has(acorde[j]) ? 'I' : 'D') });
+    }
+  }
+  return salida.reverse();
 }
 
 /**

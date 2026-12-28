@@ -146,6 +146,7 @@ Cada enlace pasa por una cola que procesa un vídeo cada vez y publica su fase, 
 | `preparando` | FFmpeg deja un M4A y lo decodifica a mono de 16 kHz; se carga el modelo | `audio.m4a` y la señal en memoria |
 | `transcribiendo` | La red recorre el audio en tramos de 10 s solapados a la mitad | Avance por tramo |
 | `anotando` | La salida de la red se convierte en notas | `notas.json` y `notas.mid` |
+| `manos` | Se termina de mirar la imagen y se anota qué mano toca cada nota (apartado 6.6) | `mv` en cada nota |
 | `partitura` | Se calcula la partitura; si falla, la canción vale igual | `partitura.musicxml` |
 | `listo` o `error` | Fin del trabajo | Canción en la biblioteca o mensaje para el usuario |
 
@@ -173,9 +174,23 @@ Cada nota guarda cuatro valores, ordenados por instante y altura. `meta.json` se
 ### 6.5 Depuración antes de practicar
 
 1. **Limpieza:** se descartan notas de menos de 30 ms o con fuerza menor de 15. Se unen las que el modelo parte en dos.
-2. **Manos:** si un acorde tiene un hueco amplio se parte por él; si no, va a la mano más cercana. Un acorde medio-grave tras un bajo se asigna a la izquierda.
+2. **Manos:** si se han leído en el vídeo (apartado 6.6), esas mandan. El audio no dice qué mano toca cada nota, así que en los demás casos se estima. En cada acorde se prueban todos los cortes (lo grave a la izquierda, lo agudo a la derecha) y se conservan los 32 repartos que menos esfuerzo piden en toda la canción. Penalizan los saltos rápidos, abrir la mano más de una octava, tocar con una mano que mantiene otra tecla, cruzar las manos y alejarse de su lado del teclado; una mano alcanza diez semitonos sin tener que moverse, una nota suelta pegada a la anterior tiende a seguir en la misma mano y lo muy grave es de la izquierda. Un acorde medio-grave tras un bajo se asigna a la izquierda y, si son dos notas, al menos la de abajo. Los pesos se han ajustado comparando con los colores de seis vídeos tutoriales, donde acierta alrededor del 96 % de las notas; en canciones que no se usaron para ajustarlo es de esperar algo menos.
 3. **Nivel sencillo:** una nota por mano, sin ataques a menos de 0,2 segundos.
 4. **Tamaño del teclado:** las notas que no caben cambian de octava. La canción entera solo se desplaza si así cabe más de un 5 % adicional.
+
+### 6.6 Manos leídas del vídeo
+
+Muchos tutoriales pintan cada mano de un color. `manos_video.py` lo lee así:
+
+1. **Imagen:** se descarga aparte, a 480p como mucho y sin sonido, y se borra al terminar.
+2. **Teclado:** en la mediana de unas decenas de fotogramas (lo que se mueve desaparece) se busca el dibujo de las teclas negras, en grupos de dos y de tres.
+3. **Color:** en cada fotograma se mira cada tecla y, por separado, las barras que caen sobre ella a tres alturas, porque en algunos vídeos las teclas brillan en blanco y solo las barras conservan el color.
+4. **Casar:** se buscan la octava y el desfase que hacen coincidir más encendidos con las notas reconocidas.
+5. **Aceptar o no:** hace falta ver al menos el 60 % de las notas, dos colores separados que expliquen el 90 %, que uno suene más grave y que ambos suenen a la vez. Si no, se usa el reparto automático. Las notas que el vídeo no enseña toman la mano que toca más cerca.
+
+La imagen se procesa en otro hilo mientras se reconocen las notas, siempre con el procesador: a 480p descodificar con la tarjeta gráfica resultó entre cuatro y ocho veces más lento (1,1 s frente a 4-9 s en un vídeo de la biblioteca de prueba). La gráfica queda para el modelo.
+
+Se probó con 19 vídeos: en los 10 con dos colores por mano se leyeron, y los 9 restantes (un solo color, sin teclado, degradados o parejas de colores que cambian) se rechazaron. En los 6 en los que se habían medido las manos a mano, coincide en el 100 % de las notas comparadas, frente al 92-100 % del reparto automático.
 
 ## 7. Aceleración por hardware
 
@@ -253,6 +268,8 @@ Dos ajustes evitan fallos de Verovio: solo se dibuja una partitura a la vez y la
 | `GET /api/canciones/{id}/audio` | Audio, por rangos para poder saltar |
 | `GET /api/canciones/{id}/partitura` y `partitura.pdf` | Páginas SVG o PDF |
 | `GET /api/trabajos/{id}` | Fase y avance de una conversión |
+| `POST /api/manos/{id}` | Encola la lectura de las manos del vídeo de una canción ya convertida |
+| `DELETE /api/manos/{id}` | Vuelve al reparto automático |
 | `GET /api/sistema` | Gráfica, versiones, espacio y registro |
 | `GET /api/salida` | Espera larga con la que la página sabe si debe cerrarse |
 | `POST /api/canciones` | Encola un enlace: `{url, dispositivo}` |
@@ -483,21 +500,22 @@ Descargar vídeos puede estar limitado por las condiciones de YouTube y los dere
 
 ## 15. Pruebas y resultados
 
-Las 83 pruebas automáticas pasan (53 en Python y 30 en JavaScript). La instalación desde cero se ensayó, con la versión 1.0.0, en un equipo limpio simulado.
+Las 98 pruebas automáticas pasan (61 en Python y 37 en JavaScript). La instalación desde cero se ensayó, con la versión 1.0.0, en un equipo limpio simulado.
 
 ### 15.1 Pruebas automáticas
 
 | Fichero | Pruebas | Qué comprueba |
 | --- | --- | --- |
-| `prueba_servidor.py` | 37 | Enlaces, API, seguridad, cierre, elección de motor, biblioteca y desinstalación |
-| `prueba_partitura.py` | 8 | Compases, opciones, versión sencilla, hojas y PDF |
+| `prueba_servidor.py` | 39 | Enlaces, API, seguridad, cierre, elección de motor, biblioteca y desinstalación |
+| `prueba_partitura.py` | 10 | Reparto de manos, compases, opciones, versión sencilla, hojas y PDF |
+| `prueba_manos.py` | 4 | Lectura de las manos en tutoriales dibujados por la propia prueba, y rechazo cuando no las hay |
 | `prueba_desinstalar.py` | 8 | Qué se borra, qué se conserva y qué no se toca |
-| `logica.test.mjs` | 14 | Manos, limpieza, rango del teclado, pulsaciones y filtros |
+| `logica.test.mjs` | 21 | Manos, limpieza, rango del teclado, pulsaciones y filtros |
 | `config.test.mjs` | 6 | Carga y validación de ajustes |
 | `entrenamiento.test.mjs` | 10 | Corte en fragmentos, pasos de la lección, evaluación, velocidad y progreso |
 
 ```powershell
-& "$env:USERPROFILE\.pianoguia\venv\Scripts\python.exe" -m unittest pruebas/prueba_servidor.py pruebas/prueba_partitura.py pruebas/prueba_desinstalar.py
+& "$env:USERPROFILE\.pianoguia\venv\Scripts\python.exe" -m unittest pruebas/prueba_servidor.py pruebas/prueba_partitura.py pruebas/prueba_desinstalar.py pruebas/prueba_manos.py
 node --test pruebas/logica.test.mjs pruebas/config.test.mjs pruebas/entrenamiento.test.mjs
 ```
 
@@ -615,7 +633,8 @@ Keyven sirve bien para piano solo; fuera de ese caso la transcripción pierde ca
 - Otros instrumentos o la voz confunden al modelo.
 - Vídeos de hasta 20 minutos y nunca en directo.
 - Puede haber notas erróneas, sobre todo con mucho pedal o reverberación.
-- El reparto de manos, el compás y las figuras son estimaciones; no se indica la digitación.
+- El compás y las figuras son estimaciones, y también el reparto de manos cuando el vídeo no lo enseña; no se indica la digitación.
+- Las manos del vídeo no se leen si los dos colores son muy parecidos, cambian a mitad de la canción o el teclado se ve en perspectiva o tapado.
 - El entrenamiento corta por tiempo y pausas, no por compases ni estrofas.
 - Solo Windows de 64 bits con Chrome o Edge.
 - La primera conversión con la gráfica tarda bastante más, porque hay que preparar el modelo.
@@ -655,7 +674,7 @@ Keyven/
   servidor.py (452)      motor.py (357)        partitura.py (504)
   biblioteca.py (152)    grabado.py (118)      onnx_modelo.py (76)
   equipo.py (70)         sistema.py (69)       descargar_modelo.py (48)
-  desinstalar.py (145)
+  desinstalar.py (145)   manos_video.py (457)
   web/          index.html (705), app.js (988), estilo.css (568),
                 inicio.js (354), entrenador.js (270), conversion.js (229),
                 logica.js (220), inicio.css (216), sonido.js (211),
@@ -663,7 +682,7 @@ Keyven/
                 entrenamiento.js (149), ui.js (134), partitura.js (126),
                 panel.css (94), conversion.css (39),
                 favicon.svg, iconos.svg, keyven.woff2
-  pruebas/      7 ficheros (1.080)
+  pruebas/      8 ficheros
   fuente/       crear_fuente.py (447), Keyven.ttf
   construir.ps1 (95), requirements.txt, README.md, LICENSE
 ```

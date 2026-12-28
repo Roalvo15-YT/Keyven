@@ -8,14 +8,21 @@ const SIN_MOVIMIENTO = matchMedia('(prefers-reduced-motion: reduce)');
 // Cuánto ocupa cada fase en el total. La de reconocer las notas es la larga.
 const FASES = {
   en_cola: { desde: 0, ancho: 0, texto: 'En cola, esperando su turno' },
-  descargando: { desde: 0, ancho: 0.25, texto: 'Descargando el audio' },
-  preparando: { desde: 0.25, ancho: 0, texto: 'Cargando el reconocedor de notas' },
-  transcribiendo: { desde: 0.3, ancho: 0.66, texto: 'Reconociendo las notas' },
-  anotando: { desde: 0.96, ancho: 0, texto: 'Montando la canción' },
+  descargando: { desde: 0, ancho: 0.2, texto: 'Descargando el audio' },
+  preparando: { desde: 0.2, ancho: 0, texto: 'Cargando el reconocedor de notas' },
+  transcribiendo: { desde: 0.25, ancho: 0.57, texto: 'Reconociendo las notas' },
+  anotando: { desde: 0.82, ancho: 0, texto: 'Montando la canción' },
+  manos: { desde: 0.83, ancho: 0.14, texto: 'Mirando en el vídeo qué mano toca cada nota' },
   partitura: { desde: 0.98, ancho: 0, texto: 'Escribiendo la partitura' },
   listo: { desde: 1, ancho: 0, texto: 'Canción lista' },
 };
-const PASOS = ['descargando', 'preparando', 'transcribiendo', 'anotando'];
+const PASOS = ['descargando', 'preparando', 'transcribiendo', 'manos', 'partitura'];
+// Al leer solo las manos de una canción que ya estaba, esa fase es casi toda la barra.
+const SOLO_MANOS = { desde: 0.03, ancho: 0.92 };
+const RESULTADO_MANOS = {
+  video: 'Con las manos que se ven en el vídeo',
+  no: 'El vídeo no enseña qué mano toca: reparto automático',
+};
 const NEGRAS_TRAS = [0, 1, 3, 4, 5]; // tras qué teclas blancas (de Do a Si) hay una negra
 
 const minSeg = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -31,6 +38,7 @@ export function crearConversion() {
   let inicioNotas = 0;
   let detalle = '';
   let motor = ''; // con qué se está convirtiendo
+  let soloManos = false;
   let notas = []; // las que van cayendo: {tecla, y, color}
   let destellos = []; // teclas recién golpeadas: {tecla, fuerza}
   let anterior = 0;
@@ -42,7 +50,7 @@ export function crearConversion() {
   function soltarNota(teclas) {
     const frontera = visto * teclas;
     // Mientras avanza, casi todas caen junto al borde encendido; si no, por todo el teclado.
-    const tecla = fase === 'transcribiendo' || fase === 'descargando'
+    const tecla = fase === 'transcribiendo' || fase === 'descargando' || (soloManos && fase === 'manos')
       ? Math.round(frontera + (Math.random() - 0.35) * 5)
       : Math.floor(Math.random() * teclas);
     const color = Math.random() < 0.5 ? ajustes.colorDer : ajustes.colorIzq;
@@ -144,9 +152,10 @@ export function crearConversion() {
   }
 
   function marcarPasos() {
-    // La partitura se escribe dentro del último paso.
-    const actual = fase === 'listo' ? PASOS.length : PASOS.indexOf(fase === 'partitura' ? 'anotando' : fase);
+    // Montar las notas es el final de reconocerlas.
+    const actual = fase === 'listo' ? PASOS.length : PASOS.indexOf(fase === 'anotando' ? 'transcribiendo' : fase);
     for (const [i, li] of [...panel.querySelectorAll('[data-fase]')].entries()) {
+      li.hidden = soloManos && i < PASOS.indexOf('manos');
       li.classList.toggle('hecho', i < actual);
       li.classList.toggle('activo', i === actual);
       cambiarIcono(li.querySelector('.ico'), i < actual ? 'check' : i === actual ? 'loader-circle' : li.dataset.icono);
@@ -160,7 +169,8 @@ export function crearConversion() {
   }
 
   return {
-    empezar() {
+    empezar(opciones = {}) {
+      soloManos = !!opciones.soloManos;
       objetivo = visto = 0;
       notas = [];
       destellos = [];
@@ -170,7 +180,7 @@ export function crearConversion() {
       fase = 'en_cola';
       detalle = 'Preparando';
       panel.classList.remove('terminado');
-      $('conversionTitulo').textContent = 'Convirtiendo la canción';
+      $('conversionTitulo').textContent = soloManos ? 'Leyendo las manos del vídeo' : 'Convirtiendo la canción';
       marcarPasos();
       panel.hidden = false;
       arrancar();
@@ -181,7 +191,7 @@ export function crearConversion() {
       if (!FASES[estado]) return;
       const cambio = estado !== fase;
       fase = estado;
-      const f = FASES[estado];
+      const f = soloManos && estado === 'manos' ? { ...FASES.manos, ...SOLO_MANOS } : FASES[estado];
       // Nunca retrocede, aunque yt-dlp reajuste el tamaño que calculaba.
       objetivo = Math.max(objetivo, f.desde + f.ancho * (progreso ?? 0));
       // Si la gráfica falla y sigue el procesador, el tiempo restante se calcula de nuevo.
@@ -201,17 +211,22 @@ export function crearConversion() {
           detalle += ` · quedan unos ${quedan < 90 ? `${quedan} s` : `${Math.round(quedan / 60)} min`}`;
         }
       }
-      if (titulo) $('conversionTitulo').textContent = `Convirtiendo «${titulo}»`;
+      if (titulo) {
+        $('conversionTitulo').textContent = soloManos
+          ? `Leyendo las manos de «${titulo}»` : `Convirtiendo «${titulo}»`;
+      }
       if (cambio) marcarPasos();
       escribir();
     },
 
-    /** Enciende todo el teclado un momento y esconde el panel. */
-    async terminar(titulo) {
+    /** Enciende todo el teclado un momento, dice de dónde salen las manos y esconde el panel. */
+    async terminar(titulo, manos) {
       this.actualizar({ estado: 'listo', titulo });
       panel.classList.add('terminado');
       $('conversionTitulo').textContent = titulo ? `«${titulo}» está lista` : 'Canción lista';
-      await new Promise((r) => setTimeout(r, 1300));
+      detalle = RESULTADO_MANOS[manos] ?? detalle;
+      escribir();
+      await new Promise((r) => setTimeout(r, manos ? 2400 : 1300));
       this.ocultar();
     },
 

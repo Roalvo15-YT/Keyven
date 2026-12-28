@@ -71,8 +71,18 @@ octava y la barra espaciadora pausa.
 - Muy bien: tutoriales tipo Synthesia y versiones a piano solo.
 - Mal: canciones con voz, batería u otros instrumentos.
 
-La transcripción es automática: puede fallar alguna nota, sobre todo con mucho pedal. El reparto
-entre mano izquierda y derecha es una estimación.
+La transcripción es automática: puede fallar alguna nota, sobre todo con mucho pedal.
+
+### Qué mano toca cada nota
+
+Si el tutorial pinta cada mano de un color, Keyven lo lee en el vídeo y usa esas manos. Para eso
+descarga también la imagen en baja resolución, la mira y la borra. Si el vídeo es de un solo
+color, no enseña el teclado o cambia de colores a mitad, las manos se reparten automáticamente,
+y en ese caso son una estimación.
+
+En las canciones que ya tenías, el botón de la mano de la **Biblioteca** lee el vídeo sin volver
+a convertirlas. Con el botón resaltado se usan las manos del vídeo; si lo pulsas otra vez, vuelves
+al reparto automático.
 
 ## Canciones y partituras
 
@@ -138,7 +148,7 @@ El programa es un servidor local en Python (`servidor.py`, `motor.py`) con una p
 ejecutan con el Python de una instalación:
 
 ```powershell
-& "$env:USERPROFILE\.pianoguia\venv\Scripts\python.exe" -m unittest pruebas/prueba_servidor.py pruebas/prueba_partitura.py pruebas/prueba_desinstalar.py
+& "$env:USERPROFILE\.pianoguia\venv\Scripts\python.exe" -m unittest pruebas/prueba_servidor.py pruebas/prueba_partitura.py pruebas/prueba_desinstalar.py pruebas/prueba_manos.py
 ```
 
 ```powershell

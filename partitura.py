@@ -44,37 +44,132 @@ def limpiar(notas):
     return salida
 
 
+CAMINOS = 32  # repartos a medias que se conservan mientras se avanza
+REPOSO = {"I": 48, "D": 72}  # dónde descansa cada mano
+ALCANCE = 10  # semitonos que una mano abarca sin moverse de sitio
+
+
 def _media(valores):
     return sum(valores) / len(valores)
 
 
+def _exceso(x, limite):
+    return max(0, x - limite)
+
+
+def _mover(mano, notas, t, lado):
+    """Lo que le cuesta a una mano tocar esas notas y cómo queda después.
+
+    `mano` es (posición, (instante, lo último que tocó), teclas aún pulsadas).
+    """
+    posicion, antes, sonando = mano
+    # Un bajo que queda fuera del alcance de lo nuevo sigue sonando por el pedal, no por el dedo.
+    quietas = [(p, ini, fin) for p, ini, fin in sonando if fin > t + 0.12
+               and not (notas and p <= 47 and t - ini >= 0.3 and notas[0]["p"] - p > 14)]
+    if not notas:
+        return 0, (posicion, antes, quietas)
+    grave, aguda = notas[0]["p"], notas[-1]["p"]
+    centro = (grave + aguda) / 2
+    pasado = t - antes[0]
+
+    # Desplazarse cuesta, y mucho más si hay poco tiempo para llegar.
+    # La mano solo se mueve lo que le falte para alcanzar lo nuevo.
+    sitio = centro if aguda - grave > ALCANCE else min(max(posicion, aguda - ALCANCE / 2), grave + ALCANCE / 2)
+    salto = _exceso(abs(sitio - posicion), 1)
+    coste = salto * (0.12 + 0.55 * math.exp(-pasado / 0.6))
+    if pasado < 0.25:
+        coste += _exceso(salto, 9) * 0.9
+
+    # Abrir la mano más de una octava es incómodo; más de una décima, imposible.
+    apertura = aguda - grave
+    coste += _exceso(apertura, 12) * 2.5 + (40 if apertura > 16 else 0) + _exceso(len(notas), 5) * 40
+    coste += _exceso(len(notas), 3) * 2  # mejor repartir un acorde grande
+
+    # Estirarse para no soltar lo que ya está sonando.
+    # El final de una nota larga suele ser pedal: el dedo se da por suelto antes.
+    sujetas = [p for p, ini, fin in quietas if ini + (fin - ini) * 0.7 > t + 0.12]
+    if sujetas:
+        coste += 2  # mejor que se mueva la mano que está libre
+        todas = sujetas + [grave, aguda]
+        coste += min(10, _exceso(max(todas) - min(todas), 14)) * 0.9
+        coste += _exceso(len(sujetas) + len(notas), 5) * 3
+
+    # Cada mano tiene su lado del teclado.
+    for n in notas:
+        coste += 0.3 * (_exceso(50, n["p"]) if lado == "D" else _exceso(n["p"], 62))
+
+    despues = quietas + [(n["p"], n["t"], n["t"] + n["d"]) for n in notas]
+    return coste, (sitio + 0.15 * (centro - sitio), (t, centro), despues)
+
+
 def asignar_manos(notas):
-    """Devuelve las notas con "m": "I" o "D"."""
-    izq, der, ultimo_bajo = 48, 72, -math.inf
-    salida = []
-    for grupo in agrupar(notas):
-        ps = sorted(n["p"] for n in grupo["notas"])
-        hueco, corte = 0, 0
-        for a, b in zip(ps, ps[1:]):
-            if b - a > hueco:
-                hueco, corte = b - a, b
-        ancho = ps[-1] - ps[0]
-        if not (hueco >= 9 or (ancho > 12 and hueco >= 5)):
-            centro = _media(ps)
-            tras_bajo = len(ps) >= 3 and ps[-1] <= 66 and grupo["t"] - ultimo_bajo <= 1.6
-            corte = math.inf if tras_bajo or abs(centro - izq) < abs(centro - der) else -math.inf
-        de_izq, de_der = [], []
-        for n in grupo["notas"]:
-            mano = "I" if n["p"] < corte else "D"
-            (de_izq if mano == "I" else de_der).append(n["p"])
-            salida.append({**n, "m": mano})
-        if any(p <= 47 for p in de_izq):
-            ultimo_bajo = grupo["t"]
-        if de_izq:
-            izq = min(59, max(33, 0.7 * izq + 0.3 * _media(de_izq)))
-        if de_der:
-            der = min(88, max(62, 0.7 * der + 0.3 * _media(de_der)))
-    return salida
+    """Devuelve las notas con "m": "I" o "D".
+
+    Las que traen "mv" (la mano que se ve en el vídeo) se quedan con esa. Para el
+    resto, en cada acorde se prueban todos los cortes (lo grave a la izquierda, lo agudo
+    a la derecha) y se sigue por los que menos esfuerzo piden, así una decisión
+    puede depender de lo que viene después.
+    """
+    # Un camino es (coste, izquierda, derecha, último bajo, corte, camino anterior).
+    caminos = [(0, (REPOSO["I"], (-10, -100), []), (REPOSO["D"], (-10, -100), []), -10, 0, None)]
+    grupos = agrupar(notas)
+    for grupo in grupos:
+        t = grupo["t"]
+        ns = sorted(grupo["notas"], key=lambda n: n["p"])
+        siguientes = {}  # el mejor camino de cada postura de las manos
+        for camino in caminos:
+            total, mano_izq, mano_der, ultimo_bajo, _corte, _previo = camino
+            for corte in range(len(ns) + 1):
+                de_izq, de_der = ns[:corte], ns[corte:]
+                coste_izq, izq = _mover(mano_izq, de_izq, t, "I")
+                coste_der, der = _mover(mano_der, de_der, t, "D")
+                coste = total + coste_izq + coste_der
+
+                # Las manos no se cruzan.
+                arriba_izq = max((n[0] for n in izq[2]), default=-math.inf)
+                abajo_der = min((n[0] for n in der[2]), default=math.inf)
+                if arriba_izq >= abajo_der:
+                    coste += 2 + 0.5 * (arriba_izq - abajo_der)
+
+                # Un acorde apretado es de una sola mano.
+                if de_izq and de_der:
+                    coste += _exceso(5, de_der[0]["p"] - de_izq[-1]["p"]) * 0.4
+
+                # Una nota suelta pegada a la anterior suele seguir en la misma mano.
+                if len(ns) == 1:
+                    cuando, ultima = (mano_der if corte == 1 else mano_izq)[1]
+                    if t - cuando <= 0.5 and abs(ns[0]["p"] - ultima) <= 5:
+                        coste += 1
+
+                # Lo muy grave es de la izquierda.
+                if de_der and de_der[0]["p"] <= 43:
+                    coste += 6
+
+                # Un acorde medio-grave justo después de un bajo lo acompaña la izquierda.
+                # De dos notas tras un bajo, al menos la de abajo es suya.
+                medios = sum(n["p"] <= 67 for n in ns)
+                if ns[0]["p"] > 47 and t - ultimo_bajo <= 1.6:
+                    if medios >= 3 and corte < medios:
+                        coste += 9
+                    if medios == 2 and corte == 0:
+                        coste += 6
+
+                bajo = t if de_izq and de_izq[0]["p"] <= 47 else ultimo_bajo
+                clave = (math.floor(izq[0] + 0.5), math.floor(der[0] + 0.5), corte)
+                otro = siguientes.get(clave)
+                if otro is None or coste < otro[0]:
+                    siguientes[clave] = (coste, izq, der, bajo, corte, camino)
+        caminos = sorted(siguientes.values(), key=lambda c: c[0])[:CAMINOS]
+
+    # Se deshace el mejor camino de atrás hacia delante para saber cada corte.
+    repartidos = []
+    camino = caminos[0]
+    for grupo in reversed(grupos):
+        izquierda = {id(n) for n in sorted(grupo["notas"], key=lambda n: n["p"])[:camino[4]]}
+        repartidos.append([{**n, "m": n.get("mv") or ("I" if id(n) in izquierda else "D")}
+                           for n in grupo["notas"]])
+        camino = camino[5]
+    return [n for acorde in reversed(repartidos) for n in acorde]
 
 
 def simplificar(notas, separacion=0.2):

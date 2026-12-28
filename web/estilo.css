@@ -273,7 +273,7 @@ input[type="checkbox"] { accent-color: var(--acento); width: 15px; height: 15px;
 #canciones { overflow-y: auto; min-height: 0; padding-bottom: 20px; }
 .lista .fila {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px 80px 90px 170px;
+  grid-template-columns: minmax(0, 1fr) 150px 80px 90px 204px;
   align-items: center;
   gap: 12px;
   padding: 0 8px;
@@ -313,7 +313,7 @@ input[type="checkbox"] { accent-color: var(--acento); width: 15px; height: 15px;
 @container (max-width: 900px) {
   .biblioteca { grid-template-columns: 190px minmax(0, 1fr); }
   .contenido { padding: 16px 16px 0; }
-  .lista .fila { grid-template-columns: minmax(0, 1fr) 60px 170px; }
+  .lista .fila { grid-template-columns: minmax(0, 1fr) 60px 204px; }
   .lista .fila > :nth-child(2), .lista .fila > :nth-child(4) { display: none; }
   .buscar { width: 150px; }
 }

@@ -8,12 +8,14 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import equipo
+import partitura
 
 # Fuera de la carpeta del programa: así el código se puede mover sin reinstalar.
 BASE = Path(os.environ.get("PIANOGUIA_HOME") or Path.home() / ".pianoguia")
@@ -27,6 +29,9 @@ os.environ["DENO_DIR"] = str(BASE / "cache" / "deno")
 
 FRECUENCIA = 16000  # la que espera el modelo
 DURACION_MAXIMA = 20 * 60
+# Para ver las manos basta una imagen pequeña y sin sonido.
+FORMATO_IMAGEN = ("bestvideo[height<=480][vcodec^=avc1]/bestvideo[height<=480]"
+                  "/best[height<=480]/worstvideo/worst")
 
 _ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _transcriptor = None  # ((clase, tarjeta), PianoTranscription)
@@ -117,7 +122,17 @@ def servidor_accesible(url):
     return urlparse(url)._replace(netloc=elegido).geturl()
 
 
-def _descargar(video_id, carpeta, avisar):
+def _rechazo(info, *, incomplete=False):
+    """Por qué no se puede usar el vídeo, o None."""
+    if info.get("is_live"):
+        return "es una emisión en directo"
+    if (info.get("duration") or 0) > DURACION_MAXIMA:
+        return "dura más de 20 minutos"
+    return None
+
+
+def _bajar(video_id, carpeta, nombre, formato, al_progresar):
+    """Descarga `formato` como carpeta/nombre.ext. Devuelve (fichero o None, ficha del vídeo)."""
     import yt_dlp
 
     class CambiarServidor(yt_dlp.postprocessor.PostProcessor):
@@ -130,24 +145,18 @@ def _descargar(video_id, carpeta, avisar):
         if d.get("status") == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate")
             if total:
-                avisar("descargando", d.get("downloaded_bytes", 0) / total)
-
-    def filtrar(info, *, incomplete=False):
-        if info.get("is_live"):
-            return "es una emisión en directo"
-        if (info.get("duration") or 0) > DURACION_MAXIMA:
-            return "dura más de 20 minutos"
-        return None
+                al_progresar(d.get("downloaded_bytes", 0) / total)
 
     opciones = {
-        "format": "bestaudio[ext=m4a]/bestaudio/best",
-        "outtmpl": str(carpeta / "fuente.%(ext)s"),
+        "format": formato,
+        "outtmpl": str(carpeta / f"{nombre}.%(ext)s"),
         "noplaylist": True,
         "quiet": True,
+        "noprogress": True,
         "no_warnings": True,
         "overwrites": True,
         "progress_hooks": [al_avanzar],
-        "match_filter": filtrar,
+        "match_filter": _rechazo,
         # YouTube exige un intérprete de JavaScript; vale Node o Deno.
         "js_runtimes": {"node": {}, "deno": {}},
         "ffmpeg_location": _ffmpeg(),
@@ -162,11 +171,18 @@ def _descargar(video_id, carpeta, avisar):
         detalle = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).removeprefix("ERROR: ")
         raise ErrorMotor(f"YouTube no me ha dejado descargar el vídeo: {detalle}") from e
 
-    fuentes = [f for f in carpeta.glob("fuente.*") if f.suffix != ".part"]
-    if not fuentes:
-        motivo = filtrar(info or {}) or "no se ha descargado nada"
+    bajados = [f for f in carpeta.glob(f"{nombre}.*") if f.suffix != ".part"]
+    return (bajados[0] if bajados else None), info or {}
+
+
+def _descargar(video_id, carpeta, avisar):
+    """El audio del vídeo y su título."""
+    fuente, info = _bajar(video_id, carpeta, "fuente", "bestaudio[ext=m4a]/bestaudio/best",
+                          lambda parte: avisar("descargando", parte))
+    if not fuente:
+        motivo = _rechazo(info) or "no se ha descargado nada"
         raise ErrorMotor(f"No puedo usar este vídeo: {motivo}.")
-    return fuentes[0], (info or {}).get("title") or video_id
+    return fuente, info.get("title") or video_id
 
 
 def _convertir(fuente, destino):
@@ -180,6 +196,78 @@ def _convertir(fuente, destino):
         check=True,
     )
     fuente.unlink()
+
+
+class LecturaDeManos:
+    """Baja la imagen del vídeo y la mira en otro hilo, mientras se reconocen las notas.
+
+    La imagen la lee el procesador, así que no le quita nada a la tarjeta gráfica.
+    Si algo falla, la canción sale igual, con el reparto automático.
+    """
+
+    def __init__(self, video_id, carpeta, duracion):
+        self.parte = 0.0  # de 0 a 1
+        self.visto = None  # lo apuntado por manos_video.mirar
+        self.error = None  # por qué no se ha podido mirar
+        self._hilo = threading.Thread(target=self._mirar, args=(video_id, carpeta, duracion), daemon=True)
+        self._hilo.start()
+
+    def _anotar(self, parte):
+        self.parte = parte
+
+    def _mirar(self, video_id, carpeta, duracion):
+        try:
+            import manos_video
+
+            imagen, _info = _bajar(video_id, carpeta, "imagen", FORMATO_IMAGEN,
+                                   lambda p: self._anotar(p * 0.5))
+            if not imagen:
+                raise ErrorMotor("No he podido descargar la imagen del vídeo.")
+            self.visto = manos_video.mirar(imagen, duracion, _ffmpeg(), lambda p: self._anotar(0.5 + p * 0.5))
+        except Exception as e:
+            traceback.print_exc()
+            self.error = str(e)
+        finally:
+            for resto in carpeta.glob("imagen.*"):  # la imagen solo hacía falta para esto
+                resto.unlink(missing_ok=True)
+
+    def repartir(self, notas, avisar):
+        """["I"|"D"] por nota, o None si el vídeo no enseña las manos."""
+        while self._hilo.is_alive():
+            avisar("manos", self.parte)
+            self._hilo.join(0.4)
+        avisar("manos", 1)
+        if self.visto is None:
+            return None
+        try:
+            import manos_video
+
+            manos, informe = manos_video.repartir(self.visto, notas, _reparto_automatico(notas))
+        except Exception as e:
+            traceback.print_exc()
+            self.error = str(e)
+            return None
+        print("Manos en el vídeo:", "leídas" if manos else "no se ven", informe, flush=True)
+        return manos
+
+
+def _reparto_automatico(notas):
+    """Las manos sin mirar el vídeo, en el mismo orden que las notas."""
+    sueltas = [{**{k: v for k, v in n.items() if k != "mv"}, "_i": i} for i, n in enumerate(notas)]
+    manos = [None] * len(notas)
+    for n in partitura.asignar_manos(sueltas):
+        manos[n["_i"]] = n["m"]
+    return manos
+
+
+def poner_manos(notas, manos):
+    """Apunta en cada nota la mano vista en el vídeo ("mv"); con manos=None, la quita."""
+    for i, nota in enumerate(notas):
+        if manos:
+            nota["mv"] = manos[i]
+        else:
+            nota.pop("mv", None)
+    return notas
 
 
 def cargar_audio(ruta):
@@ -342,9 +430,12 @@ def procesar(video_id, avisar=lambda estado, progreso=None, titulo=None, con=Non
     audio_m4a = carpeta / "audio.m4a"
     _convertir(fuente, audio_m4a)
     audio = cargar_audio(audio_m4a)
+    lectura = LecturaDeManos(video_id, carpeta, len(audio) / FRECUENCIA)
     notas = transcribir(audio, carpeta / "notas.mid", avisar, preferencia)
     if not notas:
         raise ErrorMotor("No he detectado notas de piano en este vídeo.")
+    manos = lectura.repartir(notas, avisar)
+    poner_manos(notas, manos)
 
     (carpeta / "notas.json").write_text(json.dumps(notas), encoding="utf-8")
     meta = {
@@ -353,5 +444,7 @@ def procesar(video_id, avisar=lambda estado, progreso=None, titulo=None, con=Non
         "duracion": round(len(audio) / FRECUENCIA, 2),
         "fecha": time.time(),
     }
+    if not lectura.error:
+        meta["manos"] = "video" if manos else "no"  # sin la clave: no se ha llegado a mirar
     # meta.json se escribe el último: es la marca de "canción completa".
     (carpeta / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")

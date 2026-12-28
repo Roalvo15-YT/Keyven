@@ -105,6 +105,24 @@ def cambiar_cancion(video_id, cambios):
     return meta
 
 
+def guardar_manos(video_id, manos, mirado=True):
+    """Anota (o quita, con manos=None) las manos vistas en el vídeo y devuelve la ficha."""
+    with _candado:
+        meta = _leer_meta(video_id)
+        notas = motor.leer_cancion(video_id)["notas"]
+        if manos and len(manos) != len(notas):
+            raise motor.ErrorMotor("Las notas de la canción han cambiado. Vuelve a intentarlo.")
+        if manos:
+            meta["manos"] = "video"
+        elif mirado:
+            meta["manos"] = "no"
+        else:
+            meta.pop("manos", None)
+        _escribir(motor.CANCIONES / video_id / "notas.json", motor.poner_manos(notas, manos))
+        _escribir(motor.CANCIONES / video_id / "meta.json", meta)
+    return meta
+
+
 def borrar_cancion(video_id):
     with _candado:
         _leer_meta(video_id)

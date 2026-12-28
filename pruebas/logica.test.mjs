@@ -56,6 +56,51 @@ test('un acorde tras un bajo suelto es de la izquierda; sin bajo, de la derecha'
   assert.deepEqual(asignarManos(acorde(0)).map((n) => n.m), ['D', 'D', 'D']);
 });
 
+// Cada manojo es un acorde: [instante, duración, teclas de la izquierda, teclas de la derecha].
+const reparte = (manojos) => {
+  const r = asignarManos(manojos.flatMap(([t, d, izq, der]) => [...izq, ...der].map((p) => nota(p, t, d))));
+  const esperado = manojos.flatMap(([, , izq, der]) => [...izq.map((p) => `${p}I`), ...der.map((p) => `${p}D`)]);
+  assert.deepEqual(r.map((n) => `${n.p}${n.m}`), esperado);
+};
+
+test('un fraseo por debajo del Do central sigue en la derecha si la izquierda está en el bajo', () => {
+  const riff = [52, 55, 57, 55, 52, 59, 57, 52];
+  reparte(riff.map((p, i) => [i * 0.22, 0.2, i % 2 ? [] : [28, 40], [p]]));
+});
+
+test('con las octavas mantenidas en la izquierda, los tresillos graves son de la derecha', () => {
+  reparte([0, 1, 2, 3, 4, 5].map((i) => [i * 0.3, i ? 0.28 : 1.8, i ? [] : [37, 49], [[56, 61, 64][i % 3]]]));
+});
+
+test('un acorde se parte donde caben las manos, no por el hueco más grande', () => {
+  // Quinta abajo y tríada arriba: el hueco mayor está entre las dos notas graves.
+  reparte([[0, 0.5, [48, 55], [60, 64, 67]], [0.5, 0.5, [48, 55], [60, 64, 67]], [1, 0.5, [50, 57], [62, 65, 69]]]);
+});
+
+test('el bajo Alberti es de la izquierda aunque pase del Do central', () => {
+  const alberti = [60, 67, 64, 67, 60, 67, 64, 67];
+  const melodia = { 0: 84, 4: 88 }; // dos notas largas por encima
+  reparte(alberti.flatMap((p, i) => [
+    [i * 0.22, 0.2, [p], []],
+    ...(melodia[i] ? [[i * 0.22, 0.85, [], [melodia[i]]]] : []),
+  ]));
+});
+
+test('el bajo que sostiene el pedal no impide a la izquierda tocar el acorde', () => {
+  // Como en la Gymnopédie: la melodía entra a la vez que el acorde.
+  reparte([
+    [0, 2.5, [43], []], [0.9, 1.7, [59, 62, 66], [78]], [1.8, 0.9, [], [81]],
+    [2.7, 2.5, [38], [79]], [3.6, 1.7, [57, 61, 66], [78]], [4.5, 0.9, [], [73]],
+  ]);
+});
+
+test('en un bajo seguido de dos notas, la de abajo es de la izquierda', () => {
+  reparte([
+    [0, 0.06, [44], []], [0, 0.7, [], [72]], [0.2, 0.05, [56], [60]], [0.4, 0.05, [39], []],
+    [0.6, 0.05, [56], [60]], [0.8, 0.05, [44], []], [1.0, 0.05, [56], [60]],
+  ]);
+});
+
 test('la versión sencilla deja una nota por mano y aclara las rápidas', () => {
   const r = simplificar([
     nota(36, 0, 0.5, 'I'), nota(48, 0, 0.5, 'I'), nota(64, 0, 0.5, 'D'), nota(72, 0, 0.5, 'D'),
@@ -124,4 +169,9 @@ test('el desplegable agrupa por carpetas y deja las sueltas al final', () => {
   const sinCarpeta = canciones.map((c) => ({ ...c, carpeta: null }));
   assert.deepEqual(resumen(porCarpetas([], sinCarpeta, 'nombre')), [[null, 'bca']]);
   assert.deepEqual(porCarpetas([], [], 'nombre'), []);
+});
+
+test('la mano que se ve en el vídeo manda sobre el reparto calculado', () => {
+  const notas = [nota(40, 0), { ...nota(72, 0), mv: 'I' }];
+  assert.deepEqual(asignarManos(notas).map((n) => n.m), ['I', 'I']);
 });

@@ -13,10 +13,16 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-os.environ["PIANOGUIA_HOME"] = tempfile.mkdtemp()
+CASA = tempfile.mkdtemp()
+os.environ["PIANOGUIA_HOME"] = CASA
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import motor  # noqa: E402
 import servidor  # noqa: E402
+
+# Estas pruebas escriben y borran en la carpeta de Keyven. Si otra importó motor antes, este
+# seguiría apuntando a la de verdad (pasa con "unittest discover"): se fuerza la temporal.
+motor.BASE = Path(CASA)
+motor.CANCIONES = motor.BASE / "canciones"
 
 
 class Enlaces(unittest.TestCase):
@@ -193,7 +199,7 @@ class Progreso(unittest.TestCase):
             raise SystemExit  # termina el hilo de prueba
 
         with mock.patch.object(motor, "procesar", convertir):
-            servidor.cola.put("zzzzzzzzzzz")
+            servidor.cola.put(("cancion", "zzzzzzzzzzz"))
             hilo = threading.Thread(target=servidor.trabajador, daemon=True)
             hilo.start()
             hilo.join(timeout=5)
@@ -218,7 +224,7 @@ class Progreso(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
             self.assertEqual(servidor.preferencias.pop("nueva000000"), guardado, pedido)
-            self.assertEqual(servidor.cola.get_nowait(), "nueva000000")
+            self.assertEqual(servidor.cola.get_nowait(), ("cancion", "nueva000000"))
             servidor.trabajos.pop("nueva000000")
 
 
@@ -315,6 +321,24 @@ class Gestor(unittest.TestCase):
         self.assertEqual(self.cancion()["titulo"], "Nuevo nombre")
         self.assertEqual(self.pedir("PATCH", ruta, {"titulo": "   "})[0], 400)
         self.assertEqual(self.cancion()["titulo"], "Nuevo nombre")
+
+    def test_pedir_las_manos_del_video(self):
+        self.assertEqual(self.pedir("POST", "/api/manos/noexiste000", {})[0], 404)
+        estado, trabajo = self.pedir("POST", f"/api/manos/{self.ID}", {})
+        self.assertEqual((estado, trabajo["estado"]), (200, "en_cola"))
+        self.assertEqual(servidor.cola.get_nowait(), ("manos", self.ID))
+        # Mientras tanto no se puede deshacer.
+        self.assertEqual(self.pedir("DELETE", f"/api/manos/{self.ID}")[0], 400)
+        servidor.trabajos.pop(self.ID)
+
+    def test_volver_al_reparto_automatico(self):
+        notas = [{"p": p, "t": t, "d": 0.4, "v": 80, "mv": "I"} for p, t in ((40, 0), (72, 0.5))]
+        (self.carpeta / "notas.json").write_text(json.dumps(notas))
+        (self.carpeta / "meta.json").write_text(json.dumps(
+            {"id": self.ID, "titulo": "Original", "duracion": 2, "manos": "video"}), encoding="utf-8")
+        estado, ficha = self.pedir("DELETE", f"/api/manos/{self.ID}")
+        self.assertEqual((estado, ficha.get("manos")), (200, None))
+        self.assertFalse(any("mv" in n for n in motor.leer_cancion(self.ID)["notas"]))
 
     def test_guardar_el_avance_del_entrenamiento(self):
         ruta = f"/api/canciones/{self.ID}"

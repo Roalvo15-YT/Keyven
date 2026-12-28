@@ -35,9 +35,9 @@ TIPOS = {
     ".woff2": "font/woff2",
 }
 
-trabajos = {}  # id de vídeo -> {estado, progreso, error, titulo, con}
+trabajos = {}  # id de vídeo -> {estado, progreso, error, titulo, con, manos}
 preferencias = {}  # id de vídeo -> "grafica" o "cpu"
-cola = queue.Queue()
+cola = queue.Queue()  # (qué hacer: "cancion" o "manos", id de vídeo)
 candado = threading.Lock()
 despedida = threading.Event()  # se activa al pulsar Salir en el icono del programa
 desinstalacion = {}  # al desinstalar, lo que las páginas necesitan saber
@@ -122,24 +122,41 @@ def lanzar_desinstalador(conservar):
 def trabajador():
     """Procesa los vídeos de uno en uno (la tarjeta gráfica solo da para uno)."""
     while True:
-        video_id = cola.get()
+        tarea, video_id = cola.get()
 
-        def avisar(estado, progreso=None, titulo=None, con=None):
+        def avisar(estado, progreso=None, titulo=None, con=None, manos=None):
             # El título y con qué se convierte llegan una vez; se conservan en los avisos siguientes.
             antes = trabajos.get(video_id, {})
             trabajos[video_id] = {"estado": estado, "progreso": progreso, "error": None,
-                                  "titulo": titulo or antes.get("titulo"), "con": con or antes.get("con")}
+                                  "titulo": titulo or antes.get("titulo"), "con": con or antes.get("con"),
+                                  "manos": manos or antes.get("manos")}
 
         try:
-            motor.procesar(video_id, avisar, preferencia=preferencias.pop(video_id, "grafica"))
+            if tarea == "manos":
+                releer_manos(video_id, avisar)
+            else:
+                motor.procesar(video_id, avisar, preferencia=preferencias.pop(video_id, "grafica"))
             crear_partitura(video_id, avisar)
-            avisar("listo")
+            avisar("listo", manos=(motor.leer_cancion(video_id) or {}).get("manos"))
         except motor.ErrorMotor as e:
             trabajos[video_id] = {"estado": "error", "progreso": None, "error": str(e)}
         except Exception as e:  # el hilo no puede morir por un vídeo
             traceback.print_exc()
             trabajos[video_id] = {"estado": "error", "progreso": None,
                                   "error": f"Error inesperado: {e}"}
+
+
+def releer_manos(video_id, avisar):
+    """Mira en el vídeo las manos de una canción que ya estaba en la biblioteca."""
+    cancion = motor.leer_cancion(video_id)
+    if not cancion:
+        raise motor.ErrorMotor("Esa canción ya no existe.")
+    avisar("manos", 0, titulo=cancion["titulo"])
+    lectura = motor.LecturaDeManos(video_id, motor.CANCIONES / video_id, cancion["duracion"])
+    manos = lectura.repartir(cancion["notas"], avisar)
+    if lectura.error:
+        raise motor.ErrorMotor(lectura.error)
+    biblioteca.guardar_manos(video_id, manos)
 
 
 def crear_partitura(video_id, avisar):
@@ -151,15 +168,44 @@ def crear_partitura(video_id, avisar):
         traceback.print_exc()
 
 
+def _libre(video_id):
+    """¿No hay nada haciéndose ahora con ese vídeo?"""
+    return trabajos.get(video_id, {}).get("estado") in (None, "listo", "error")
+
+
+def _encolar(tarea, video_id):
+    trabajos[video_id] = {"estado": "en_cola", "progreso": None, "error": None}
+    cola.put((tarea, video_id))
+
+
 def pedir_cancion(video_id, preferencia="grafica"):
     with candado:
-        if motor.leer_cancion(video_id):
-            trabajos[video_id] = {"estado": "listo", "progreso": None, "error": None}
-        elif trabajos.get(video_id, {}).get("estado") in (None, "listo", "error"):
-            trabajos[video_id] = {"estado": "en_cola", "progreso": None, "error": None}
-            preferencias[video_id] = preferencia
-            cola.put(video_id)
+        if _libre(video_id):
+            if motor.leer_cancion(video_id):
+                trabajos[video_id] = {"estado": "listo", "progreso": None, "error": None}
+            else:
+                preferencias[video_id] = preferencia
+                _encolar("cancion", video_id)
     return {"id": video_id, **trabajos[video_id]}
+
+
+def pedir_manos(video_id):
+    with candado:
+        if not motor.leer_cancion(video_id):
+            raise biblioteca.NoExiste("Esa canción ya no existe.")
+        if _libre(video_id):
+            _encolar("manos", video_id)
+    return {"id": video_id, **trabajos[video_id]}
+
+
+def quitar_manos(video_id):
+    """Vuelve al reparto automático en una canción que tenía las manos del vídeo."""
+    with candado:
+        if not _libre(video_id):
+            raise motor.ErrorMotor("Espera a que termine lo que se está haciendo con esta canción.")
+        meta = biblioteca.guardar_manos(video_id, None, mirado=False)
+    crear_partitura(video_id, lambda *_a, **_k: None)
+    return meta
 
 
 class Peticion(BaseHTTPRequestHandler):
@@ -387,6 +433,10 @@ class Peticion(BaseHTTPRequestHandler):
                     raise motor.ErrorMotor("Eso no parece un enlace de YouTube.")
                 preferencia = "cpu" if datos.get("dispositivo") == "cpu" else "grafica"
                 return self._json(pedir_cancion(video_id, preferencia))
+            if (metodo, tipo) == ("POST", "manos") and clave:
+                return self._json(pedir_manos(clave))
+            if (metodo, tipo) == ("DELETE", "manos") and clave:
+                return self._json(quitar_manos(clave))
             if (metodo, tipo) == ("PATCH", "canciones") and clave:
                 return self._json(biblioteca.cambiar_cancion(clave, datos))
             if (metodo, tipo) == ("DELETE", "canciones") and clave:

@@ -256,8 +256,15 @@ const gestor = crearGestor({
   alBorrar: (id) => {
     if (cancion?.id === id) cerrar();
   },
+  alLeerManos: (meta) => leerManos(meta),
+  alCambiarManos: (id) => recargarCancion(id),
   abierta: () => cancion?.id,
 });
+
+/** Si es la canción puesta en la práctica, la vuelve a cargar con los datos nuevos. */
+async function recargarCancion(id) {
+  if (cancion?.id === id) abrir(await api(`/api/canciones/${id}`));
+}
 
 function ultimaPracticada() {
   try {
@@ -763,7 +770,7 @@ async function pedirCancion(url) {
       await new Promise((r) => setTimeout(r, 500));
       trabajo = await api(`/api/trabajos/${trabajo.id}`);
     }
-    if (convertida) await conversion.terminar(titulo);
+    if (convertida) await conversion.terminar(titulo, trabajo.manos);
     // Una canción nueva se guarda en la carpeta que se estaba viendo.
     if (carpeta && !antes.has(trabajo.id)) {
       await api(`/api/canciones/${trabajo.id}`, { metodo: 'PATCH', datos: { carpeta } })
@@ -778,6 +785,34 @@ async function pedirCancion(url) {
       if (vista === 'inicio') inicioMenu.mostrar();
       if (vista === 'practica') listarEnPractica().catch(() => {});
     }
+  } catch (e) {
+    conversion.ocultar();
+    avisoError(e.message);
+  } finally {
+    $('cargar').disabled = false;
+  }
+}
+
+/** Mira en el vídeo las manos de una canción que ya estaba en la biblioteca. */
+async function leerManos({ id, titulo }) {
+  if ($('cargar').disabled) {
+    mensaje('Espera a que termine la conversión que está en marcha.', true);
+    return;
+  }
+  $('cargar').disabled = true;
+  try {
+    avisoError('');
+    let trabajo = await api(`/api/manos/${id}`, { metodo: 'POST', datos: {} });
+    conversion.empezar({ soloManos: true });
+    while (trabajo.estado !== 'listo') {
+      if (trabajo.estado === 'error') throw new Error(trabajo.error);
+      conversion.actualizar({ ...trabajo, titulo });
+      await new Promise((r) => setTimeout(r, 500));
+      trabajo = await api(`/api/trabajos/${id}`);
+    }
+    await conversion.terminar(titulo, trabajo.manos);
+    await recargarCancion(id);
+    await gestor.recargar();
   } catch (e) {
     conversion.ocultar();
     avisoError(e.message);

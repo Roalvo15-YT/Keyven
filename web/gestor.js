@@ -10,9 +10,10 @@ const duracion = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padS
 /**
  * alAbrir(id): practicar esa canción. alPartitura(id): ver su partitura.
  * alRenombrar(meta) y alBorrar(id): para que la práctica se entere.
+ * alLeerManos(meta): mirar en el vídeo qué mano toca; alCambiarManos(id): han cambiado.
  * abierta(): id de la canción cargada.
  */
-export function crearGestor({ alAbrir, alPartitura, alRenombrar, alBorrar, abierta }) {
+export function crearGestor({ alAbrir, alPartitura, alRenombrar, alBorrar, alLeerManos, alCambiarManos, abierta }) {
   let datos = { carpetas: [], canciones: [] };
   let actual = 'todas'; // 'todas', 'sueltas' o el id de una carpeta
 
@@ -63,6 +64,20 @@ export function crearGestor({ alAbrir, alPartitura, alRenombrar, alBorrar, abier
       await api(`/api/canciones/${cancion.id}`, { metodo: 'DELETE' });
       mensaje('Canción borrada');
     });
+  }
+
+  /** Las manos del vídeo: se leen o, si ya se usan, se vuelve al reparto automático. */
+  function botonManos(cancion) {
+    if (cancion.manos !== 'video') {
+      const texto = cancion.manos === 'no'
+        ? 'El vídeo no enseña las manos (pulsa para volver a mirar)' : 'Leer las manos del vídeo';
+      return botonIcono('hand', texto, () => alLeerManos(cancion));
+    }
+    return botonIcono('hand', 'Usa las manos del vídeo (pulsa para volver al reparto automático)', () => intentar(async () => {
+      await api(`/api/manos/${cancion.id}`, { metodo: 'DELETE' });
+      await alCambiarManos(cancion.id);
+      mensaje('Manos repartidas automáticamente');
+    }), 'marcado');
   }
 
   function menuMover(cancion, ancla) {
@@ -141,6 +156,7 @@ export function crearGestor({ alAbrir, alPartitura, alRenombrar, alBorrar, abier
       crear('span', { class: 'acciones' },
         botonIcono('play', 'Practicar', () => alAbrir(cancion.id)),
         botonIcono('file-music', 'Ver partitura', () => alPartitura(cancion.id)),
+        botonManos(cancion),
         botonIcono('pencil', 'Cambiar nombre', () => renombrar(cancion)),
         botonIcono('folder-input', 'Mover a carpeta', (b) => menuMover(cancion, b)),
         botonIcono('trash-2', 'Borrar', () => borrar(cancion), 'peligro')));
