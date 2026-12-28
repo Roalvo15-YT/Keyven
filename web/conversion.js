@@ -12,7 +12,7 @@ const FASES = {
   preparando: { desde: 0.2, ancho: 0, texto: 'Cargando el reconocedor de notas' },
   transcribiendo: { desde: 0.25, ancho: 0.57, texto: 'Reconociendo las notas' },
   anotando: { desde: 0.82, ancho: 0, texto: 'Montando la canción' },
-  manos: { desde: 0.83, ancho: 0.14, texto: 'Mirando en el vídeo qué mano toca cada nota' },
+  manos: { desde: 0.83, ancho: 0.14, texto: 'Mirando en el vídeo qué teclas toca cada mano' },
   partitura: { desde: 0.98, ancho: 0, texto: 'Escribiendo la partitura' },
   listo: { desde: 1, ancho: 0, texto: 'Canción lista' },
 };
@@ -20,6 +20,7 @@ const PASOS = ['descargando', 'preparando', 'transcribiendo', 'manos', 'partitur
 // Al leer solo las manos de una canción que ya estaba, esa fase es casi toda la barra.
 const SOLO_MANOS = { desde: 0.03, ancho: 0.92 };
 const RESULTADO_MANOS = {
+  notas: 'Con las notas y las manos que se ven en el vídeo',
   video: 'Con las manos que se ven en el vídeo',
   no: 'El vídeo no enseña qué mano toca: reparto automático',
 };

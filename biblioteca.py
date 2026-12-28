@@ -105,21 +105,39 @@ def cambiar_cancion(video_id, cambios):
     return meta
 
 
-def guardar_manos(video_id, manos, mirado=True):
-    """Anota (o quita, con manos=None) las manos vistas en el vídeo y devuelve la ficha."""
+def guardar_manos(video_id, manos, mirado=True, del_video=None):
+    """Guarda lo leído en el vídeo, o lo quita si no se pasa nada, y devuelve la ficha.
+
+    `manos` es la mano de cada nota del audio y `del_video`, las notas sacadas del propio
+    vídeo. Las del audio se conservan aparte mientras la canción use otras.
+    """
     with _candado:
         meta = _leer_meta(video_id)
-        notas = motor.leer_cancion(video_id)["notas"]
-        if manos and len(manos) != len(notas):
+        carpeta = motor.CANCIONES / video_id
+        audio = motor.notas_del_audio(video_id)
+        if manos and len(manos) != len(audio):
             raise motor.ErrorMotor("Las notas de la canción han cambiado. Vuelve a intentarlo.")
-        if manos:
+        if manos or del_video:
             meta["manos"] = "video"
         elif mirado:
             meta["manos"] = "no"
         else:
             meta.pop("manos", None)
-        _escribir(motor.CANCIONES / video_id / "notas.json", motor.poner_manos(notas, manos))
-        _escribir(motor.CANCIONES / video_id / "meta.json", meta)
+        antes = motor.leer_cancion(video_id)["notas"]
+        if del_video:
+            _escribir(carpeta / motor.NOTAS_AUDIO, audio)
+            notas = del_video
+            meta["notas_del_video"] = True
+        else:
+            notas = motor.poner_manos(audio, manos)
+            meta.pop("notas_del_video", None)
+        # Si cambian las notas, los pasos ya superados del entrenamiento dejan de valer.
+        if [(n["p"], n["t"]) for n in notas] != [(n["p"], n["t"]) for n in antes]:
+            meta.pop("progreso", None)
+        _escribir(carpeta / "notas.json", notas)
+        _escribir(carpeta / "meta.json", meta)
+        if not del_video:
+            (carpeta / motor.NOTAS_AUDIO).unlink(missing_ok=True)
     return meta
 
 

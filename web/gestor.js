@@ -70,13 +70,17 @@ export function crearGestor({ alAbrir, alPartitura, alRenombrar, alBorrar, alLee
   function botonManos(cancion) {
     if (cancion.manos !== 'video') {
       const texto = cancion.manos === 'no'
-        ? 'El vídeo no enseña las manos (pulsa para volver a mirar)' : 'Leer las manos del vídeo';
+        ? 'El vídeo no enseña las manos (pulsa para volver a mirar)' : 'Leer del vídeo las notas y las manos';
       return botonIcono('hand', texto, () => alLeerManos(cancion));
     }
-    return botonIcono('hand', 'Usa las manos del vídeo (pulsa para volver al reparto automático)', () => intentar(async () => {
+    const usa = cancion.notas_del_video
+      ? 'Sigue las notas y las manos del vídeo (pulsa para volver a las del audio)'
+      : 'Usa las manos del vídeo (pulsa para volver al reparto automático)';
+    return botonIcono('hand', usa, () => intentar(async () => {
       await api(`/api/manos/${cancion.id}`, { metodo: 'DELETE' });
       await alCambiarManos(cancion.id);
-      mensaje('Manos repartidas automáticamente');
+      mensaje(cancion.notas_del_video ? 'Notas del audio, con las manos repartidas automáticamente'
+        : 'Manos repartidas automáticamente');
     }), 'marcado');
   }
 

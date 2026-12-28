@@ -137,7 +137,8 @@ def trabajador():
             else:
                 motor.procesar(video_id, avisar, preferencia=preferencias.pop(video_id, "grafica"))
             crear_partitura(video_id, avisar)
-            avisar("listo", manos=(motor.leer_cancion(video_id) or {}).get("manos"))
+            hecha = motor.leer_cancion(video_id) or {}
+            avisar("listo", manos="notas" if hecha.get("notas_del_video") else hecha.get("manos"))
         except motor.ErrorMotor as e:
             trabajos[video_id] = {"estado": "error", "progreso": None, "error": str(e)}
         except Exception as e:  # el hilo no puede morir por un vídeo
@@ -153,10 +154,10 @@ def releer_manos(video_id, avisar):
         raise motor.ErrorMotor("Esa canción ya no existe.")
     avisar("manos", 0, titulo=cancion["titulo"])
     lectura = motor.LecturaDeManos(video_id, motor.CANCIONES / video_id, cancion["duracion"])
-    manos = lectura.repartir(cancion["notas"], avisar)
+    del_video, manos = lectura.leer(motor.notas_del_audio(video_id), avisar)
     if lectura.error:
         raise motor.ErrorMotor(lectura.error)
-    biblioteca.guardar_manos(video_id, manos)
+    biblioteca.guardar_manos(video_id, manos, del_video=del_video)
 
 
 def crear_partitura(video_id, avisar):

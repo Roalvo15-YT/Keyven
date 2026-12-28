@@ -16,6 +16,9 @@ from unittest import mock
 CASA = tempfile.mkdtemp()
 os.environ["PIANOGUIA_HOME"] = CASA
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import numpy as np  # noqa: E402
+
+import biblioteca  # noqa: E402
 import motor  # noqa: E402
 import servidor  # noqa: E402
 
@@ -339,6 +342,50 @@ class Gestor(unittest.TestCase):
         estado, ficha = self.pedir("DELETE", f"/api/manos/{self.ID}")
         self.assertEqual((estado, ficha.get("manos")), (200, None))
         self.assertFalse(any("mv" in n for n in motor.leer_cancion(self.ID)["notas"]))
+
+    def test_las_notas_del_video_se_pueden_deshacer(self):
+        audio = [{"p": p, "t": t, "d": 0.4, "v": 80} for p, t in ((40, 0.0), (72, 0.5), (84, 0.5))]
+        video = [{**n, "mv": m} for n, m in zip(audio[:2], "ID")]  # el vídeo no enseña la tercera
+        (self.carpeta / "notas.json").write_text(json.dumps(audio))
+        meta = biblioteca.guardar_manos(self.ID, None, del_video=video)
+        self.assertEqual((meta["manos"], meta["notas_del_video"]), ("video", True))
+        self.assertEqual(motor.leer_cancion(self.ID)["notas"], video)
+        # Volver a mirar parte de las del audio, no de las que ya salieron del vídeo.
+        self.assertEqual(motor.notas_del_audio(self.ID), audio)
+        estado, ficha = self.pedir("DELETE", f"/api/manos/{self.ID}")
+        self.assertEqual((estado, ficha.get("manos"), ficha.get("notas_del_video")), (200, None, None))
+        self.assertEqual(motor.leer_cancion(self.ID)["notas"], audio)
+        self.assertFalse((self.carpeta / motor.NOTAS_AUDIO).exists())
+
+    def test_quitar_las_notas_inventadas(self):
+        ataques = np.zeros((300, 88))
+        notas = []
+        for p, t, v, seguro in ((60, 0.0, 80, 0.9), (72, 0.0, 40, 0.35), (64, 0.5, 80, 0.5),
+                                (67, 1.0, 45, 0.95), (60, 1.5, 80, 0.9), (60, 2.0, 30, 0.4)):
+            notas.append({"p": p, "t": t, "d": 0.5, "v": v})
+            ataques[round(t * 100), p - 21] = seguro
+        quedan = motor.quitar_dudosas(notas, ataques)
+        # Se va la floja y dudosa; se quedan la floja pero segura y la dudosa pero fuerte.
+        self.assertEqual([(n["p"], n["t"]) for n in quedan], [(60, 0.0), (64, 0.5), (67, 1.0), (60, 1.5)])
+        self.assertEqual(quedan[-1]["d"], 1.0)  # lo que la partía en dos le devuelve su duración
+
+    def test_si_duda_de_toda_la_cancion_baja_el_liston(self):
+        def cancion(seguridad):
+            ataques = np.zeros((900, 88))
+            notas = []
+            for i, seguro in enumerate([seguridad] * 6 + [0.35]):
+                notas.append({"p": 60 + i, "t": i * 1.0, "d": 0.5, "v": 80 if i < 6 else 60})
+                ataques[i * 100, 60 + i - 21] = seguro
+            return len(motor.quitar_dudosas(notas, ataques))
+
+        # La misma nota dudosa sobra si las demás son claras y se queda si ninguna lo es.
+        self.assertEqual((cancion(0.92), cancion(0.55)), (6, 7))
+
+    def test_el_pedal_no_deja_las_teclas_pulsadas(self):
+        notas = [{"p": p, "t": t, "d": 6.0, "v": 80} for p, t in ((40, 0.0), (76, 0.02), (79, 0.5), (43, 2.0), (77, 2.0))]
+        motor.soltar(notas)
+        # La derecha suelta al tocar lo siguiente; la izquierda aguanta el bajo hasta su próxima nota.
+        self.assertEqual([n["d"] for n in notas], [2.0, 0.48, 1.5, 6.0, 6.0])
 
     def test_guardar_el_avance_del_entrenamiento(self):
         ruta = f"/api/canciones/{self.ID}"

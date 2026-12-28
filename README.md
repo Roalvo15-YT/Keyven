@@ -80,9 +80,14 @@ descarga también la imagen en baja resolución, la mira y la borra. Si el víde
 color, no enseña el teclado o cambia de colores a mitad, las manos se reparten automáticamente,
 y en ese caso son una estimación.
 
+Cuando además las notas que caen se ven limpias y cuadran con lo que suena, la canción sigue
+**las notas del vídeo**: las mismas teclas, con la misma duración, sin las que el reconocimiento
+de audio se inventa.
+
 En las canciones que ya tenías, el botón de la mano de la **Biblioteca** lee el vídeo sin volver
-a convertirlas. Con el botón resaltado se usan las manos del vídeo; si lo pulsas otra vez, vuelves
-al reparto automático.
+a convertirlas. Con el botón resaltado se usa lo leído en el vídeo; si lo pulsas otra vez, vuelves
+a las notas del audio y al reparto automático. Si cambian las notas, el avance del entrenamiento
+de esa canción empieza de cero.
 
 ## Canciones y partituras
 

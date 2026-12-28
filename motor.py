@@ -1,11 +1,13 @@
 """Motor: enlace de YouTube -> audio -> notas de piano."""
 
+import bisect
 import json
 import math
 import os
 import re
 import shutil
 import socket
+import statistics
 import subprocess
 import sys
 import threading
@@ -231,24 +233,35 @@ class LecturaDeManos:
             for resto in carpeta.glob("imagen.*"):  # la imagen solo hacía falta para esto
                 resto.unlink(missing_ok=True)
 
-    def repartir(self, notas, avisar):
-        """["I"|"D"] por nota, o None si el vídeo no enseña las manos."""
+    def leer(self, notas, avisar):
+        """Lo que la canción toma del vídeo: (notas, manos).
+
+        `notas` son las del propio vídeo, con su mano, cuando las barras se ven claras; si no, es
+        None y `manos` dice "I" o "D" por cada nota del audio (o None si el vídeo no lo enseña).
+        """
         while self._hilo.is_alive():
             avisar("manos", self.parte)
             self._hilo.join(0.4)
         avisar("manos", 1)
         if self.visto is None:
-            return None
+            return None, None
         try:
             import manos_video
 
+            try:
+                nuevas, informe = manos_video.seguir(self.visto, notas, _reparto_automatico)
+                print("Notas del vídeo:", "se siguen" if nuevas else "no se siguen", informe, flush=True)
+                if nuevas:
+                    return nuevas, None
+            except Exception:
+                traceback.print_exc()  # las manos aún se pueden leer
             manos, informe = manos_video.repartir(self.visto, notas, _reparto_automatico(notas))
         except Exception as e:
             traceback.print_exc()
             self.error = str(e)
-            return None
+            return None, None
         print("Manos en el vídeo:", "leídas" if manos else "no se ven", informe, flush=True)
-        return manos
+        return None, manos
 
 
 def _reparto_automatico(notas):
@@ -268,6 +281,19 @@ def poner_manos(notas, manos):
         else:
             nota.pop("mv", None)
     return notas
+
+
+# Cuando las notas salen del vídeo, las reconocidas en el audio se guardan aparte para poder volver.
+NOTAS_AUDIO = "notas_audio.json"
+
+
+def notas_del_audio(video_id):
+    """Las notas tal como se reconocieron en el audio, sin nada leído del vídeo."""
+    carpeta = CANCIONES / video_id
+    ruta = carpeta / NOTAS_AUDIO
+    if not ruta.exists():
+        ruta = carpeta / "notas.json"
+    return poner_manos(json.loads(ruta.read_text(encoding="utf-8")), None)
 
 
 def cargar_audio(ruta):
@@ -390,7 +416,60 @@ def transcribir(audio, ruta_midi=None, avisar=lambda estado, progreso=None, con=
         for e in resultado["est_note_events"]
     ]
     notas.sort(key=lambda n: (n["t"], n["p"]))
+    if notas:
+        notas = quitar_dudosas(notas, resultado["output_dict"]["reg_onset_output"])
+        soltar(notas)
     return notas
+
+
+# El reconocedor añade notas que nadie toca (resonancias, sobre todo con pedal). Una nota se queda
+# según lo seguro que esté de su ataque y la fuerza que tiene frente a las demás: cuanto más floja,
+# más seguro hay que estar. Ajustado con las notas leídas del vídeo de seis tutoriales.
+MINIMO_CREIBLE = 3.6
+# En una canción densa o de sonido raro duda de todas, y con el mismo listón se perderían notas
+# buenas: si su seguridad mediana no llega a esta (en logit, un 88 %), el listón baja lo mismo.
+SEGURIDAD_HABITUAL = 2.0
+
+
+def quitar_dudosas(notas, ataques):
+    """Las notas sin las que casi seguro son inventadas.
+
+    `notas` van ordenadas por tiempo y `ataques` es la salida del modelo: cien filas por segundo
+    y una columna por tecla desde el La más grave, con lo probable que es que ahí empiece algo.
+    """
+    media = max(statistics.median(n["v"] for n in notas), 1)
+    logits = []
+    for n in notas:
+        fila = round(n["t"] * 100)
+        seguro = float(ataques[max(fila - 2, 0):fila + 3, n["p"] - 21].max())
+        seguro = min(max(seguro, 0.02), 0.98)
+        logits.append(math.log(seguro / (1 - seguro)))
+    liston = MINIMO_CREIBLE + min(0.0, statistics.median(logits) - SEGURIDAD_HABITUAL)
+    quedan, ultima = [], {}
+    for n, seguro in zip(notas, logits):
+        if seguro + 4 * n["v"] / media >= liston:
+            quedan.append(n)
+            ultima[n["p"]] = n
+            continue
+        # Si partía en dos una nota que seguía sonando, esta recupera lo que le quitó.
+        previa = ultima.get(n["p"])
+        if previa and n["t"] - (previa["t"] + previa["d"]) < 0.05:
+            previa["d"] = round(n["t"] + n["d"] - previa["t"], 3)
+    return quedan
+
+
+def soltar(notas):
+    """Cada mano suelta sus teclas cuando toca lo siguiente.
+
+    Con el pedal pisado el sonido sigue, y el reconocedor daba las teclas por pulsadas hasta
+    que se levantaba: se veían muchas más a la vez de las que hay que tocar.
+    """
+    manos = _reparto_automatico(notas)
+    ataques = {mano: sorted(n["t"] for n, m in zip(notas, manos) if m == mano) for mano in "ID"}
+    for n, mano in zip(notas, manos):
+        siguiente = bisect.bisect_right(ataques[mano], n["t"] + 0.06)  # lo que va a la vez no cuenta
+        if siguiente < len(ataques[mano]):
+            n["d"] = round(min(n["d"], ataques[mano][siguiente] - n["t"]), 3)
 
 
 def leer_cancion(video_id):
@@ -434,8 +513,13 @@ def procesar(video_id, avisar=lambda estado, progreso=None, titulo=None, con=Non
     notas = transcribir(audio, carpeta / "notas.mid", avisar, preferencia)
     if not notas:
         raise ErrorMotor("No he detectado notas de piano en este vídeo.")
-    manos = lectura.repartir(notas, avisar)
-    poner_manos(notas, manos)
+    del_video, manos = lectura.leer(notas, avisar)
+    if del_video:
+        (carpeta / NOTAS_AUDIO).write_text(json.dumps(notas), encoding="utf-8")
+        notas = del_video
+    else:
+        (carpeta / NOTAS_AUDIO).unlink(missing_ok=True)
+        poner_manos(notas, manos)
 
     (carpeta / "notas.json").write_text(json.dumps(notas), encoding="utf-8")
     meta = {
@@ -445,6 +529,8 @@ def procesar(video_id, avisar=lambda estado, progreso=None, titulo=None, con=Non
         "fecha": time.time(),
     }
     if not lectura.error:
-        meta["manos"] = "video" if manos else "no"  # sin la clave: no se ha llegado a mirar
+        meta["manos"] = "video" if manos or del_video else "no"  # sin la clave: no se ha llegado a mirar
+    if del_video:
+        meta["notas_del_video"] = True
     # meta.json se escribe el último: es la marca de "canción completa".
     (carpeta / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")

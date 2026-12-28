@@ -1,11 +1,14 @@
-"""Qué mano toca cada nota, leído de los colores del vídeo.
+"""Las notas y las manos de un tutorial, leídas de su imagen.
 
 Muchos tutoriales pintan de un color las notas de la mano izquierda y de otro las de la
 derecha. Aquí se busca el teclado en la imagen, se mira qué color toma cada tecla (o la
 barra que cae sobre ella) cuando suena una nota y, si salen dos colores bien distintos,
-cada uno es una mano. Si el vídeo no lo enseña, no se inventa nada.
+cada uno es una mano. Si además las barras se ven limpias y cuadran con el sonido, las
+notas salen de ellas: es lo que el tutorial enseña a tocar. Si el vídeo no lo enseña, no
+se inventa nada.
 """
 
+import math
 import subprocess
 
 import numpy as np
@@ -29,6 +32,16 @@ A_LA_VEZ = 0.5  # parte de las notas que tienen el otro color sonando cerca (±4
 PARECIDO = 0.55  # coincidencia mínima con el reparto automático
 SATURACION = 0.17  # por debajo es blanco o gris, no un color
 DESFASE = 27  # fotogramas que puede adelantarse o retrasarse lo que se ve
+
+# Las barras que caen, para sacar de ellas las notas.
+REFERENCIA = 70  # se leen en la fila que está estos píxeles por encima del teclado (más abajo hay brillos)
+TIRA = 96  # alto de la franja con la que se mide a qué velocidad caen
+LETRA = 40  # un corte más corto y claro que esto es la letra escrita en la barra
+MINIMO_BARRA = 0.8  # fotogramas que dura, como poco, una barra
+ARMONICOS = (12, 19, 24, 28, 31)  # semitonos: lo que el audio se suele inventar por encima de una nota
+# Para que las notas salgan del vídeo hace falta que las barras y el sonido digan casi lo mismo:
+# (parte de las barras que el audio también oye, parte de las notas del audio que tienen barra).
+DE_FIAR = ((0.93, 0.85), (0.85, 0.97))
 
 
 # ---------- Leer el vídeo ----------
@@ -218,6 +231,120 @@ def _puntos(teclado, teclas):
     return salida
 
 
+# ---------- Las barras que caen ----------
+
+def _velocidad(tiras):
+    """Píxeles que bajan las barras en cada fotograma, o None si no hay nada que caiga a ritmo fijo.
+
+    Es el corrimiento que mejor casa un fotograma con otro. Las barras repetidas a intervalos
+    iguales casan con varios: se prueba a uno, dos y tres fotogramas y manda la separación en
+    la que más fotogramas coinciden.
+    """
+    brillo = tiras.max(axis=-1).astype(np.float32).reshape(len(tiras), tiras.shape[1], -1)
+    bordes = np.diff(brillo, axis=1)  # solo los bordes: un fondo quieto no cuenta
+    alto = bordes.shape[1] // 2
+    mejor = (0.0, None)
+    for paso in (1, 2, 3):
+        votos = []
+        for f in range(0, len(bordes) - paso, 7):
+            antes, despues = bordes[f][:alto], bordes[f + paso]
+            energia = (antes ** 2).sum()
+            if energia < 1e5:  # sin barras a la vista
+                continue
+            errores = np.array([((despues[s:s + alto] - antes) ** 2).sum() for s in range(alto)])
+            s = int(np.argmin(errores))
+            if not 0 < s < alto - 1 or errores[s] > 0.35 * energia:
+                continue
+            a, b, c = errores[s - 1:s + 2]
+            curva = a - 2 * b + c
+            votos.append((s + (0.5 * (a - c) / curva if curva else 0.0)) / paso)
+        if len(votos) < 10:
+            continue
+        v = float(np.median(votos))
+        cerca = [x for x in votos if abs(x - v) < 0.1 * v]
+        if len(cerca) / len(votos) > mejor[0]:
+            mejor = (len(cerca) / len(votos), float(np.mean(cerca)))
+    return mejor[1] if mejor[0] >= 0.6 else None
+
+
+class _Cosedor:
+    """Cose en una sola imagen lo que las barras van recorriendo, a resolución de píxel.
+
+    De cada fotograma bastan las filas que las barras acaban de bajar: la muestra `i` de la
+    imagen cosida cruza la fila de referencia en el fotograma (i - adelanto) / velocidad.
+    """
+
+    def __init__(self):
+        self.esperan, self.trozos = [], []  # las franjas enteras, hasta saber la velocidad
+        self.velocidad, self.adelanto, self.hechas, self.vistas = None, 0, 0, 0
+
+    def anadir(self, franja, pasadas=None):
+        """`franja` acaba en la fila de referencia; `pasadas`, del primer fotograma, va por debajo."""
+        if pasadas is not None:  # las notas que al empezar ya habían cruzado la referencia
+            self.trozos.append(pasadas[::-1].copy())
+            self.adelanto = len(pasadas)
+        self.vistas += 1
+        if self.velocidad:
+            self._coser(franja)
+        elif self.vistas <= 2700:  # un minuto y medio sin ver caer nada: no hay barras
+            self.esperan.append(franja)
+            if not self.vistas % 900:
+                self._medir()
+
+    def _medir(self):
+        self.velocidad = _velocidad(np.stack(self.esperan)) if len(self.esperan) > 3 else None
+        if self.velocidad:
+            for franja in self.esperan:
+                self._coser(franja)
+            self.esperan = []
+
+    def _coser(self, franja):
+        f, v = self.hechas, self.velocidad
+        muestras = np.arange(math.ceil(f * v), math.ceil((f + 1) * v))
+        filas = len(franja) - 1 - np.round(muestras - f * v).astype(int)
+        self.trozos.append(franja[np.clip(filas, 0, len(franja) - 1)])
+        self.hechas += 1
+
+    def terminar(self):
+        """La imagen cosida (muestra, tecla, 3 puntos, RGB), o None si no caen barras."""
+        if not self.velocidad and self.esperan:
+            self._medir()
+        return np.concatenate(self.trozos) if self.velocidad else None
+
+
+def _tramos(mascara):
+    """(inicios, finales) de los tramos seguidos de una fila de ciertos y falsos."""
+    cambios = np.diff(np.concatenate(([0], mascara.astype(np.int8), [0])))
+    return np.flatnonzero(cambios == 1), np.flatnonzero(cambios == -1)
+
+
+def _barras(rollo, velocidad):
+    """[(tecla, muestra en que empieza, en que acaba, tono)] de cada barra de la imagen cosida."""
+    barras = []
+    for k in range(rollo.shape[1]):
+        colores = rollo[:, k]  # (muestra, 3 puntos: borde, centro y borde, RGB)
+        reposo = np.percentile(colores[::7], 20, axis=0)
+        activa, tono = _encendidas(colores, reposo)
+        encendida = activa[:, 0] & activa[:, 2]
+        if not encendida.any():
+            continue
+        # Dos negras vecinas pueden tapar los dos bordes de una blanca: en su centro tiene que haber algo.
+        centro = np.linalg.norm(colores[:, 1] - reposo[1], axis=-1) > 60
+        brillo = colores[:, [0, 2]].max(axis=(1, 2)).astype(np.float32)
+        # La letra escrita en la barra la parte en dos, pero es clara; entre dos notas el hueco es oscuro.
+        inicios, finales = _tramos(encendida)
+        for a, b, siguiente in zip(inicios[:-1], finales[:-1], inicios[1:]):
+            if siguiente - b <= LETRA and brillo[b:siguiente].min() >= 0.6 * np.median(brillo[a:b]):
+                encendida[b:siguiente] = True
+        for i, j in zip(*_tramos(encendida)):
+            # Y al revés: dos repeticiones pegadas las separa una rayita más oscura.
+            for a, b in zip(*_tramos(brillo[i:j] >= 0.6 * np.median(brillo[i:j]))):
+                a, b = int(a + i), int(b + i)
+                if b - a >= MINIMO_BARRA * velocidad and centro[a:b].mean() > 0.5:
+                    barras.append((k, a, b, _media_tonos(tono[a:b, 0])))
+    return barras
+
+
 # ---------- Colores ----------
 
 def _tono(rgb):
@@ -398,9 +525,19 @@ def mirar(ruta, duracion, ffmpeg, avisar=lambda parte: None):
         orden = np.argsort(saturacion, axis=0)[:max(1, len(colores) // 3)]
         reposos[nombre] = np.median(np.take_along_axis(colores, orden[..., None], axis=0), axis=0)
 
-    # Para el recorrido completo basta la franja del teclado y lo que tiene justo encima.
+    # Las barras: en cada tecla, dos puntos junto a los bordes (las letras van en medio) y el centro.
+    referencia = teclado["y1"] - REFERENCIA
+    franja = min(TIRA, referencia)
+    cosedor = _Cosedor() if franja >= 48 else None
+    anchos = [teclado["negra"] if negra else teclado["ancho"] for _s, _x, negra in teclas]
+    puntos = np.array([(x - 0.33 * ancho, x, x + 0.33 * ancho) for (_s, x, _negra), ancho in zip(teclas, anchos)])
+    puntos = np.clip(np.round(puntos).astype(int), 0, ANCHO - 1)
+
+    # Para el recorrido completo basta la franja del teclado y lo que tiene encima.
     arriba = min(f.min() for f, _c in miradas.values())
     abajo = max(f.max() for f, _c in miradas.values()) + 1
+    if cosedor:
+        arriba = min(arriba, referencia - franja)
     arriba -= arriba % 2
     alto = min((abajo - arriba + 1) // 2 * 2, ALTO - arriba)
     filtro = f"fps={FPS},scale={ANCHO}:{ALTO},crop={ANCHO}:{alto}:0:{arriba}"
@@ -419,6 +556,9 @@ def mirar(ruta, duracion, ffmpeg, avisar=lambda parte: None):
     for foto in _fotogramas(ffmpeg, ruta, filtro, ANCHO, alto):
         for nombre, (filas, columnas) in miradas.items():
             pendientes[nombre].append(foto[filas - arriba, columnas])
+        if cosedor:
+            cosedor.anadir(foto[referencia - franja - arriba:referencia - arriba, puntos],
+                           None if hechas else foto[referencia - arriba:teclado["y1"] - 4 - arriba, puntos])
         hechas += 1
         if not hechas % 300:
             resumir()
@@ -427,9 +567,16 @@ def mirar(ruta, duracion, ffmpeg, avisar=lambda parte: None):
     if hechas < FPS:
         return {"motivo": "no se puede leer la imagen"}
 
+    barras, rollo = [], cosedor.terminar() if cosedor else None
+    if rollo is not None:
+        v, adelanto = cosedor.velocidad, cosedor.adelanto
+        barras = [(teclas[k][0], (a - adelanto) / v, (b - adelanto) / v, tono)  # en fotogramas
+                  for k, a, b, tono in _barras(rollo, v)]
+
     return {"semitonos": [s for s, _x, _negra in teclas],
             "miradas": {nombre: _encendidas(np.concatenate(bloques[nombre]), reposos[nombre])
-                        for nombre in miradas}}
+                        for nombre in miradas},
+            "barras": barras}
 
 
 def repartir(visto, notas, automatico):
@@ -455,3 +602,162 @@ def repartir(visto, notas, automatico):
     if mejor:
         return mejor[1], mejor[2]
     return None, informes
+
+
+# ---------- Las notas, tal como las enseña el vídeo ----------
+
+def _casar_barras(barras, notas):
+    """(octava, desfase en fotogramas) con los que más barras empiezan donde empieza una nota, o None."""
+    semitonos = sorted({b[0] for b in barras})
+    columna = {s: i for i, s in enumerate(semitonos)}
+    limite = 120  # fotogramas: las barras cruzan la referencia antes de que la nota suene
+    alturas = np.array([n["p"] for n in notas])
+    fotos = np.round(np.array([n["t"] for n in notas]) * FPS).astype(int)
+    primera = min(int(min(b[1] for b in barras)), int(fotos.min()) - limite) - 3
+    ultima = max(int(max(b[1] for b in barras)), int(fotos.max()) + limite) + 3
+    cerca = np.zeros((ultima - primera + 1, len(semitonos)), bool)
+    for semitono, inicio, _fin, _tono in barras:
+        i = int(round(inicio)) - primera
+        cerca[max(i - 2, 0):i + 3, columna[semitono]] = True
+
+    mejor = (0, None)
+    for octava in range(-10, 21):
+        teclas = np.array([columna.get(p - 12 * octava, -1) for p in alturas])
+        vale = teclas >= 0
+        if vale.mean() < 0.5:
+            continue
+        for desfase in sorted(range(-limite, limite + 1), key=abs):
+            aciertos = int(cerca[fotos[vale] + desfase - primera, teclas[vale]].sum())
+            if aciertos > mejor[0]:
+                mejor = (aciertos, (octava, desfase))
+    return mejor[1]
+
+
+def _ajustar_sincronia(video, notas):
+    """La imagen puede irse adelantando o atrasando: se corrige con el error típico de cada tramo."""
+    por_tecla = {}
+    for barra in video:
+        por_tecla.setdefault(barra["p"], []).append(barra["t"])
+    por_tecla = {p: np.array(t) for p, t in por_tecla.items()}
+    errores = []
+    for n in notas:
+        if n["p"] in por_tecla:
+            e = n["t"] - por_tecla[n["p"]]
+            menor = e[np.argmin(np.abs(e))]
+            if abs(menor) < 0.2:
+                errores.append((n["t"], menor))
+    if not errores:
+        return
+    cuando, cuanto = np.array(errores).T
+    centros = np.arange(0, cuando.max() + 8, 8.0)
+    tramos = [np.abs(cuando - c) < 6 for c in centros]
+    valores = np.array([np.median(cuanto[t]) if t.sum() >= 5 else np.nan for t in tramos])
+    hay = ~np.isnan(valores)
+    if hay.any():
+        for barra in video:
+            barra["t"] += float(np.interp(barra["t"], centros[hay], valores[hay]))
+
+
+def _separar(notas):
+    """Deja un respiro entre dos pulsaciones de la misma tecla, para que no se tomen por una sola."""
+    ultima, salida = {}, []
+    for n in sorted(notas, key=lambda n: (n["t"], n["p"])):
+        previa = ultima.get(n["p"])
+        if previa:
+            if n["t"] - previa["t"] < 0.08:
+                continue
+            previa["d"] = round(min(previa["d"], n["t"] - previa["t"] - 0.04), 3)
+        ultima[n["p"]] = n
+        salida.append(n)
+    return salida
+
+
+def seguir(visto, notas, automatico):
+    """Las notas de la canción tal como las enseña el vídeo, con la mano en "mv".
+
+    `notas` son las reconocidas en el audio y `automatico` una función que las reparte entre
+    las manos. Devuelve (notas, informe); `notas` es None si las barras no se ven lo bastante
+    claras como para fiarse, y entonces solo se le pide al vídeo la mano de cada nota.
+    Del audio quedan el momento exacto, la fuerza y los tramos en los que el vídeo no enseña
+    las notas (una pantalla final, por ejemplo).
+    """
+    barras = visto.get("barras")
+    casado = _casar_barras(barras, notas) if barras and notas else None
+    if not casado:
+        return None, {"motivo": "no se ven caer barras"}
+    octava, desfase = casado
+    video = [{"p": s + 12 * octava, "t": (i - desfase) / FPS, "d": (j - i) / FPS, "tono": tono}
+             for s, i, j, tono in barras]
+    primera, ultima = min(n["t"] for n in notas) - 0.5, max(n["t"] for n in notas) + 1
+    video = sorted((b for b in video if primera <= b["t"] <= ultima), key=lambda b: (b["t"], b["p"]))
+    _ajustar_sincronia(video, notas)
+
+    oidas = {}
+    for n in notas:
+        oidas.setdefault(n["p"], []).append(n["t"])
+
+    def suena(altura, t, margen):
+        return any(abs(otra - t) <= margen for otra in oidas.get(altura, ()))
+
+    # Una barra muy corta que el audio no oye ni de lejos es una chispa, no una nota.
+    video = [b for b in video if b["d"] >= 0.12
+             or any(suena(b["p"] + s, b["t"], 0.1) for s in (0, *ARMONICOS, *(-a for a in ARMONICOS)))]
+
+    # ¿Se ve cada nota del audio? Los armónicos no cuentan: casi siempre son inventados.
+    por_tecla = {}
+    for b in video:
+        por_tecla.setdefault(b["p"], []).append(b)
+    se_ve = np.array([any(b["t"] - 0.1 <= n["t"] <= b["t"] + b["d"] + 0.05 for b in por_tecla.get(n["p"], ()))
+                      for n in notas])
+    primaria = np.array([not any(suena(n["p"] - a, n["t"], 0.05) for a in ARMONICOS) for n in notas])
+    momentos = np.array([n["t"] for n in notas])
+    t_primarias, v_primarias = momentos[primaria], se_ve[primaria]
+
+    def a_la_vista(t):
+        """Falso donde el vídeo deja de enseñar las notas."""
+        cerca = np.abs(t_primarias - t) <= 2.5
+        return not cerca.any() or v_primarias[cerca].mean() >= 0.7
+
+    con_video = np.array([a_la_vista(t) for t in momentos])
+    video = [b for b in video if a_la_vista(b["t"])]
+
+    libres = {}
+    for i, n in enumerate(notas):
+        libres.setdefault(n["p"], []).append(i)
+    for b in video:
+        candidatas = [i for i in libres.get(b["p"], ()) if abs(notas[i]["t"] - b["t"]) <= 0.1]
+        b["audio"] = min(candidatas, key=lambda i: abs(notas[i]["t"] - b["t"])) if candidatas else None
+        if candidatas:
+            libres[b["p"]].remove(b["audio"])
+
+    # Una barra sin su nota pero con un armónico a la vez: ahí se equivocó el audio.
+    avaladas = [b["audio"] is not None or any(suena(b["p"] + a, b["t"], 0.1) for a in ARMONICOS) for b in video]
+    informe = {
+        "barras": len(video),
+        "avaladas": round(float(np.mean(avaladas)), 3) if video else 0.0,
+        "cubre": round(float(se_ve[primaria & con_video].mean()), 3) if (primaria & con_video).any() else 0.0,
+        "sin video": round(float(1 - con_video.mean()), 3),
+    }
+    if informe["sin video"] > 0.3 or not any(informe["avaladas"] >= a and informe["cubre"] >= c for a, c in DE_FIAR):
+        return None, {**informe, "motivo": "las barras no cuadran con el sonido"}
+
+    fuerza = int(np.median([n["v"] for n in notas]))
+    nuevas = []
+    for b in video:
+        oida = notas[b["audio"]] if b["audio"] is not None else None
+        nuevas.append({"p": b["p"], "t": round(max(oida["t"] if oida else b["t"], 0), 3),
+                       "d": round(max(b["d"], 0.05), 3), "v": max(oida["v"] if oida else fuerza, 20),
+                       "tono": b["tono"]})
+    usadas = {b["audio"] for b in video}
+    nuevas += [{"p": n["p"], "t": n["t"], "d": n["d"], "v": n["v"], "tono": np.nan}
+               for i, n in enumerate(notas) if not con_video[i] and i not in usadas]
+    nuevas = _separar(nuevas)
+
+    vistos = np.array([n.pop("tono") for n in nuevas], dtype=float)
+    manos, colores = _colores_a_manos(vistos, nuevas, automatico(nuevas))
+    informe.update(colores)
+    if not manos:
+        return None, informe
+    for n, mano in zip(nuevas, manos):
+        n["mv"] = mano
+    return nuevas, informe

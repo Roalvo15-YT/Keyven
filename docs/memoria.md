@@ -4,7 +4,7 @@
 
 ## 1. Resumen
 
-Keyven es una aplicación para Windows que convierte un vídeo de piano de YouTube en una lección interactiva para teclado MIDI. Está publicada en GitHub con licencia MIT; la versión actual, la 1.1.1, mejora el reparto entre las dos manos y lo lee del vídeo cuando este lo muestra.
+Keyven es una aplicación para Windows que convierte un vídeo de piano de YouTube en una lección interactiva para teclado MIDI. Está publicada en GitHub con licencia MIT; la versión actual, la 1.1.2, toma las notas del propio vídeo cuando este las muestra con claridad y, si no, limpia las que inventa el reconocimiento del audio.
 
 El usuario pega un enlace y el programa descarga el audio, lo transcribe a notas con una red neuronal y las muestra cayendo sobre un teclado en pantalla. La canción espera hasta que se pulsa la tecla correcta. Además genera una partitura para piano exportable a PDF.
 
@@ -13,11 +13,11 @@ Todo el procesamiento ocurre en el ordenador del usuario. Un ejecutable de unos 
 | Dato | Valor |
 | --- | --- |
 | Nombre | Keyven (inicialmente «Piano Guía») |
-| Versión | 1.1.1 |
+| Versión | 1.1.2 |
 | Plataforma | Windows 10 u 11 de 64 bits, con Chrome o Edge |
 | Lenguajes | Python, JavaScript, HTML y CSS, C# |
-| Tamaño del código | Unas 10.300 líneas en 41 ficheros (programa, pruebas y estilos) |
-| Pruebas automáticas | 61 en Python y 37 en JavaScript |
+| Tamaño del código | Unas 10.900 líneas en 44 ficheros (programa, pruebas y estilos) |
+| Pruebas automáticas | 67 en Python y 37 en JavaScript |
 | Primera instalación | Unos 600 MB de descarga; 2 min 19 s en la prueba realizada |
 | Repositorio | [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) |
 | Licencia | MIT |
@@ -52,7 +52,7 @@ Obtener, a partir de un enlace, una guía de práctica sincronizada con el audio
 
 ## 3. Requisitos
 
-Los requisitos se fueron fijando por iteraciones a partir de las peticiones del usuario; todos los de esta lista están implementados en la versión 1.1.1.
+Los requisitos se fueron fijando por iteraciones a partir de las peticiones del usuario; todos los de esta lista están implementados en la versión 1.1.2.
 
 ### 3.1 Funcionales
 
@@ -73,7 +73,7 @@ Los requisitos se fueron fijando por iteraciones a partir de las peticiones del 
 | RF-13 | Instalarse solo desde un único ejecutable |
 | RF-14 | Desinstalarse, conservando las canciones si se desea |
 | RF-15 | Aprender una canción con un entrenamiento guiado por fragmentos y guardar el avance |
-| RF-16 | Usar las manos que muestra el vídeo y, si no las muestra, repartirlas automáticamente |
+| RF-16 | Usar las manos y, si se ven bien, las notas que muestra el vídeo; si no, reconocerlas del audio y repartirlas automáticamente |
 
 ### 3.2 No funcionales
 
@@ -108,9 +108,9 @@ Keyven tiene tres piezas en el mismo ordenador: un ejecutable, un servidor local
 | Componente | Tecnología | Ficheros principales | Líneas |
 | --- | --- | --- | --- |
 | Lanzador e instalador | C# 5 | `lanzador/PianoGuia.cs`, `lanzador/Instalador.cs` | 797 |
-| Servidor y motor | Python 3.13 | 10 módulos en la raíz | 1.991 |
-| Interfaz web | JavaScript, HTML, CSS | `web/` | 4.811 |
-| Pruebas | unittest y node:test | `pruebas/` | 1.080 |
+| Servidor y motor | Python 3.13 | 11 módulos en la raíz | 3.115 |
+| Interfaz web | JavaScript, HTML, CSS | `web/` | 5.054 |
+| Pruebas | unittest y node:test | `pruebas/` | 1.370 |
 | Construcción y fuente tipográfica | PowerShell y Python | `construir.ps1`, `fuente/`, `requirements.txt` | 558 |
 
 ## 5. Tecnologías y dependencias
@@ -147,7 +147,7 @@ Cada enlace pasa por una cola que procesa un vídeo cada vez y publica su fase, 
 | `preparando` | FFmpeg deja un M4A y lo decodifica a mono de 16 kHz; se carga el modelo | `audio.m4a` y la señal en memoria |
 | `transcribiendo` | La red recorre el audio en tramos de 10 s solapados a la mitad | Avance por tramo |
 | `anotando` | La salida de la red se convierte en notas | `notas.json` y `notas.mid` |
-| `manos` | Se termina de mirar la imagen y se anota qué mano toca cada nota (apartado 6.6) | `mv` en cada nota |
+| `manos` | Se termina de mirar la imagen y se toman de ella las manos y, si se puede, las notas (apartado 6.6) | `mv` en cada nota y `notas_audio.json` |
 | `partitura` | Se calcula la partitura; si falla, la canción vale igual | `partitura.musicxml` |
 | `listo` o `error` | Fin del trabajo | Canción en la biblioteca o mensaje para el usuario |
 
@@ -174,12 +174,14 @@ Cada nota guarda cuatro valores, ordenados por instante y altura. `meta.json` se
 
 ### 6.5 Depuración antes de practicar
 
+Al reconocerlas, el modelo añade notas que nadie toca, sobre todo con pedal, así que el motor las repasa antes de guardarlas. Cada nota se queda según lo seguro que esté el modelo de su ataque y la fuerza que tiene frente a las demás; si duda de toda la canción, el listón baja para no llevarse notas buenas. Además, cada mano suelta sus teclas cuando toca lo siguiente, porque con el pedal pisado el modelo las daba por pulsadas hasta que se levantaba. Medido con las notas leídas del vídeo de seis tutoriales, se va cerca del 40 % de las notas inventadas a cambio de menos del 1 % de las buenas, y en las canciones donde más se acumulaban se pasa de unas ocho teclas a la vez a unas tres. Las canciones convertidas antes no cambian hasta que se vuelven a convertir.
+
 1. **Limpieza:** se descartan notas de menos de 30 ms o con fuerza menor de 15. Se unen las que el modelo parte en dos.
 2. **Manos:** si se han leído en el vídeo (apartado 6.6), esas mandan. El audio no dice qué mano toca cada nota, así que en los demás casos se estima. En cada acorde se prueban todos los cortes (lo grave a la izquierda, lo agudo a la derecha) y se conservan los 32 repartos que menos esfuerzo piden en toda la canción. Penalizan los saltos rápidos, abrir la mano más de una octava, tocar con una mano que mantiene otra tecla, cruzar las manos y alejarse de su lado del teclado; una mano alcanza diez semitonos sin tener que moverse, una nota suelta pegada a la anterior tiende a seguir en la misma mano y lo muy grave es de la izquierda. Un acorde medio-grave tras un bajo se asigna a la izquierda y, si son dos notas, al menos la de abajo. Los pesos se han ajustado comparando con los colores de seis vídeos tutoriales, donde acierta alrededor del 96 % de las notas; en canciones que no se usaron para ajustarlo es de esperar algo menos.
 3. **Nivel sencillo:** una nota por mano, sin ataques a menos de 0,2 segundos.
 4. **Tamaño del teclado:** las notas que no caben cambian de octava. La canción entera solo se desplaza si así cabe más de un 5 % adicional.
 
-### 6.6 Manos leídas del vídeo
+### 6.6 Manos y notas leídas del vídeo
 
 Muchos tutoriales pintan cada mano de un color. `manos_video.py` lo lee así:
 
@@ -189,9 +191,18 @@ Muchos tutoriales pintan cada mano de un color. `manos_video.py` lo lee así:
 4. **Casar:** se buscan la octava y el desfase que hacen coincidir más encendidos con las notas reconocidas.
 5. **Aceptar o no:** hace falta ver al menos el 60 % de las notas, dos colores separados que expliquen el 90 %, que uno suene más grave y que ambos suenen a la vez. Si no, se usa el reparto automático. Las notas que el vídeo no enseña toman la mano que toca más cerca.
 
+**Las notas.** El reconocimiento del audio inventa algunas notas, sobre todo armónicos una octava por encima, y la canción sonaba a algo distinto de lo que enseñaba el tutorial. Cuando las barras que caen se ven limpias, la canción sale de ellas:
+
+1. **Barras:** en una fila 70 píxeles por encima del teclado se miran tres puntos de cada tecla, dos junto a los bordes y uno en el centro. Sabiendo a qué velocidad caen, las franjas de fotogramas seguidos se cosen en una sola imagen con resolución de píxel, que separa las repeticiones pegadas y no se deja engañar por las letras escritas sobre las barras.
+2. **Casar:** se buscan la octava y el desfase, y se corrige por tramos la deriva entre imagen y sonido.
+3. **Aceptar o no:** el 93 % de las barras tiene que oírse en el audio (ellas o un armónico suyo) y cubrir el 85 % de sus notas, o bien el 85 % y el 97 %. También hacen falta los dos colores de las manos. Si no, la canción sigue con las notas del audio.
+4. **Resultado:** la tecla, la duración y la mano salen de la barra; el momento exacto y la fuerza, del audio cuando coinciden. Donde el vídeo deja de enseñar las notas (una pantalla final, por ejemplo) se conservan las del audio. Las del audio se guardan en `notas_audio.json` para poder volver a ellas.
+
 La imagen se procesa en otro hilo mientras se reconocen las notas, siempre con el procesador: a 480p descodificar con la tarjeta gráfica resultó entre cuatro y ocho veces más lento (1,1 s frente a 4-9 s en un vídeo de la biblioteca de prueba). La gráfica queda para el modelo.
 
 Se probó con 19 vídeos: en los 10 con dos colores por mano se leyeron, y los 9 restantes (un solo color, sin teclado, degradados o parejas de colores que cambian) se rechazaron. En los 6 en los que se habían medido las manos a mano, coincide en el 100 % de las notas comparadas, frente al 92-100 % del reparto automático.
+
+Con esos mismos 19 vídeos, en 6 la canción sigue las notas del vídeo, en 4 se leen solo las manos y los otros 9 quedan igual. Como comprobación aparte se mira si la tecla dibujada en el teclado se enciende al empezar cada nota: en las 6 canciones pasa del 63-99 % de las notas del audio al 94-100 % de las del vídeo (en la que motivó el cambio, del 92 % al 100 %).
 
 ## 7. Aceleración por hardware
 
@@ -299,7 +310,7 @@ Todo lo que crea Keyven vive en `%USERPROFILE%\.pianoguia`, salvo el icono del e
   herramientas\   uv.exe
   modelos\        piano_transcription.pth y .onnx
   canciones\<id>\ audio.m4a, notas.json, notas.mid,
-                  partitura.musicxml, meta.json
+                  partitura.musicxml, meta.json, notas_audio.json
   cache\          cachés del descargador y de Deno
   carpetas.json   carpetas de la biblioteca
   instalado.txt   marca de instalación completa
@@ -309,8 +320,9 @@ Todo lo que crea Keyven vive en `%USERPROFILE%\.pianoguia`, salvo el icono del e
 
 | Fichero | Contenido |
 | --- | --- |
-| `meta.json` | `id`, `titulo`, `duracion`, `fecha` y, opcionales, `carpeta`, `partitura` y `progreso` |
-| `notas.json` | Lista de `{p, t, d, v}` |
+| `meta.json` | `id`, `titulo`, `duracion`, `fecha` y, opcionales, `carpeta`, `partitura`, `progreso`, `manos` y `notas_del_video` |
+| `notas.json` | Lista de `{p, t, d, v}`; `mv` si la mano se ha visto en el vídeo |
+| `notas_audio.json` | Solo si las notas son las del vídeo: las reconocidas en el audio |
 | `carpetas.json` | Lista de `{id, nombre}` |
 | Navegador (`localStorage`) | Ajustes (`pianoguia`) y última canción (`pianoguia-ultima`) |
 
@@ -501,7 +513,7 @@ Descargar vídeos puede estar limitado por las condiciones de YouTube y los dere
 
 ## 15. Pruebas y resultados
 
-Las 98 pruebas automáticas pasan (61 en Python y 37 en JavaScript). La instalación desde cero se ensayó, con la versión 1.0.0, en un equipo limpio simulado.
+Las 104 pruebas automáticas pasan (67 en Python y 37 en JavaScript). La instalación desde cero se ensayó, con la versión 1.0.0, en un equipo limpio simulado.
 
 ### 15.1 Pruebas automáticas
 
@@ -509,7 +521,7 @@ Las 98 pruebas automáticas pasan (61 en Python y 37 en JavaScript). La instalac
 | --- | --- | --- |
 | `prueba_servidor.py` | 39 | Enlaces, API, seguridad, cierre, elección de motor, biblioteca y desinstalación |
 | `prueba_partitura.py` | 10 | Reparto de manos, compases, opciones, versión sencilla, hojas y PDF |
-| `prueba_manos.py` | 4 | Lectura de las manos en tutoriales dibujados por la propia prueba, y rechazo cuando no las hay |
+| `prueba_manos.py` | 6 | Lectura de manos y notas en tutoriales dibujados por la propia prueba, y rechazo cuando no se ven o no cuadran |
 | `prueba_desinstalar.py` | 8 | Qué se borra, qué se conserva y qué no se toca |
 | `logica.test.mjs` | 21 | Manos, limpieza, rango del teclado, pulsaciones y filtros |
 | `config.test.mjs` | 6 | Carga y validación de ajustes |
@@ -567,6 +579,17 @@ La conversión se probó con una biblioteca aparte y sin descargar vídeos de Yo
 | Botón de la mano en una canción ya convertida | Lee el vídeo y se puede deshacer |
 | Programa extraído del ejecutable en una carpeta vacía y sobre una de la 1.1.0 | Igual al del código |
 
+### 15.6 Versión 1.1.2
+
+Las notas leídas del vídeo y la limpieza del reconocimiento se midieron sobre la biblioteca de prueba, como se cuenta en 6.5 y 6.6.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Piano sintético de notas conocidas | Salen las 19, ni una más |
+| Limpieza de las 20 canciones de la biblioteca | De 29.400 a 27.797 notas en uso; las manos leídas del vídeo se conservan |
+| Volver a las notas del audio desde la Biblioteca | Se deshace sin perder nada |
+| Programa extraído del ejecutable en una carpeta vacía y sobre una de la 1.1.1 | Incluye los cambios y arranca |
+
 ## 16. Evolución del proyecto e incidencias resueltas
 
 El programa creció por iteraciones cortas: cada petición del usuario se implementó y se revisó antes de pasar a la siguiente.
@@ -591,6 +614,7 @@ El programa creció por iteraciones cortas: cada petición del usuario se implem
 | 14 | Instalador autónomo y publicación en GitHub como versión 1.0.0 |
 | 15 | Modo de entrenamiento paso a paso, publicado como versión 1.1.0 |
 | 16 | Mejor reparto de las manos y lectura de las manos del vídeo, publicado como versión 1.1.1 |
+| 17 | Notas leídas del vídeo y limpieza de las notas de más, publicado como versión 1.1.2 |
 
 ### 16.2 Incidencias
 
@@ -607,10 +631,11 @@ El programa creció por iteraciones cortas: cada petición del usuario se implem
 | Aviso de FFmpeg ausente | yt-dlp no sabía dónde estaba el incluido | Indicar `ffmpeg_location` |
 | Una instalación a medias se daba por buena | La comprobación no miraba todos los componentes | Exigir también Deno y FFmpeg |
 | Canciones densas cortadas en hasta 55 fragmentos de 1 a 3 segundos | El límite de acordes mandaba sobre la duración | Fragmentos de 6 a 12 segundos y hasta 48 acordes |
+| Muchas más notas en pantalla que en el vídeo, sobre todo con pedal | El modelo inventa resonancias y deja las teclas pulsadas mientras dura el pedal | Leerlas del vídeo cuando se puede y, si no, filtrar las dudosas y soltar cada mano al tocar lo siguiente |
 
 ## 17. Publicación y mantenimiento
 
-El código está publicado en [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) con licencia MIT. La versión 1.1.1, la actual, adjunta `Keyven.exe` (202.240 bytes) como descarga directa.
+El código está publicado en [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) con licencia MIT. La versión 1.1.2, la actual, adjunta `Keyven.exe` (208.384 bytes) como descarga directa.
 
 El repositorio no incluye canciones, modelos ni datos personales: el modelo se descarga de su origen al instalar.
 
@@ -662,9 +687,9 @@ Keyven sirve bien para piano solo; fuera de ese caso la transcripción pierde ca
 | Pantalla de falta de Visual C++ | Sin probar |
 | Descargar una canción completa en una instalación pública nueva | Solo se comprobó la lectura del vídeo |
 | Opción «Actualizar descargas de YouTube» del menú | Solo se ensayó la orden, sin instalar |
-| Instalación desde cero con el ejecutable 1.1.1 | Solo se comprobó que extrae el programa; el ensayo completo fue con la 1.0.0 |
+| Instalación desde cero con el ejecutable 1.1.2 | Solo se comprobó que extrae el programa; el ensayo completo fue con la 1.0.0 |
 | Entrenamiento con un teclado MIDI real y de oído | Solo con pulsaciones simuladas |
-| Actualizar a la 1.1.1 con el ejecutable descargado de GitHub | Solo se ensayó la extracción sobre una carpeta de la 1.1.0 |
+| Actualizar a la 1.1.2 con el ejecutable descargado de GitHub | Solo se ensayó la extracción sobre una carpeta de la 1.1.1 |
 
 ### 18.3 Posibles líneas de mejora
 
@@ -685,14 +710,14 @@ El número entre paréntesis son las líneas de cada fichero.
 ```text
 Keyven/
   lanzador/     PianoGuia.cs (312), Instalador.cs (485)
-  servidor.py (502)      motor.py (450)        partitura.py (599)
-  biblioteca.py (170)    grabado.py (118)      onnx_modelo.py (76)
+  servidor.py (503)      motor.py (481)        partitura.py (599)
+  biblioteca.py (188)    grabado.py (118)      onnx_modelo.py (76)
   equipo.py (70)         sistema.py (69)       descargar_modelo.py (48)
-  desinstalar.py (145)   manos_video.py (457)
+  desinstalar.py (145)   manos_video.py (763)
   web/          index.html (706), app.js (1023), estilo.css (568),
-                inicio.js (354), entrenador.js (270), conversion.js (244),
+                inicio.js (354), entrenador.js (270), conversion.js (245),
                 logica.js (306), inicio.css (216), sonido.js (211),
-                gestor.js (207), config.js (164), panel.js (153),
+                gestor.js (211), config.js (164), panel.js (153),
                 entrenamiento.js (149), ui.js (134), partitura.js (126),
                 panel.css (94), conversion.css (39),
                 favicon.svg, iconos.svg, keyven.woff2
