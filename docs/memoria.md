@@ -4,7 +4,7 @@
 
 ## 1. Resumen
 
-Keyven es una aplicación para Windows que convierte un vídeo de piano de YouTube en una lección interactiva para teclado MIDI. Está publicada en GitHub con licencia MIT; la versión actual, la 1.1.0, añade un entrenamiento paso a paso.
+Keyven es una aplicación para Windows que convierte un vídeo de piano de YouTube en una lección interactiva para teclado MIDI. Está publicada en GitHub con licencia MIT; la versión actual, la 1.1.1, mejora el reparto entre las dos manos y lo lee del vídeo cuando este lo muestra.
 
 El usuario pega un enlace y el programa descarga el audio, lo transcribe a notas con una red neuronal y las muestra cayendo sobre un teclado en pantalla. La canción espera hasta que se pulsa la tecla correcta. Además genera una partitura para piano exportable a PDF.
 
@@ -13,11 +13,11 @@ Todo el procesamiento ocurre en el ordenador del usuario. Un ejecutable de unos 
 | Dato | Valor |
 | --- | --- |
 | Nombre | Keyven (inicialmente «Piano Guía») |
-| Versión | 1.1.0 |
+| Versión | 1.1.1 |
 | Plataforma | Windows 10 u 11 de 64 bits, con Chrome o Edge |
 | Lenguajes | Python, JavaScript, HTML y CSS, C# |
-| Tamaño del código | Unas 9.200 líneas en 39 ficheros (programa, pruebas y estilos) |
-| Pruebas automáticas | 53 en Python y 30 en JavaScript |
+| Tamaño del código | Unas 10.300 líneas en 41 ficheros (programa, pruebas y estilos) |
+| Pruebas automáticas | 61 en Python y 37 en JavaScript |
 | Primera instalación | Unos 600 MB de descarga; 2 min 19 s en la prueba realizada |
 | Repositorio | [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) |
 | Licencia | MIT |
@@ -52,7 +52,7 @@ Obtener, a partir de un enlace, una guía de práctica sincronizada con el audio
 
 ## 3. Requisitos
 
-Los requisitos se fueron fijando por iteraciones a partir de las peticiones del usuario; todos los de esta lista están implementados en la versión 1.1.0.
+Los requisitos se fueron fijando por iteraciones a partir de las peticiones del usuario; todos los de esta lista están implementados en la versión 1.1.1.
 
 ### 3.1 Funcionales
 
@@ -73,6 +73,7 @@ Los requisitos se fueron fijando por iteraciones a partir de las peticiones del 
 | RF-13 | Instalarse solo desde un único ejecutable |
 | RF-14 | Desinstalarse, conservando las canciones si se desea |
 | RF-15 | Aprender una canción con un entrenamiento guiado por fragmentos y guardar el avance |
+| RF-16 | Usar las manos que muestra el vídeo y, si no las muestra, repartirlas automáticamente |
 
 ### 3.2 No funcionales
 
@@ -554,6 +555,18 @@ Se probó en el navegador con una canción sintética, una biblioteca aparte y p
 | Corte de las canciones reales de la biblioteca | Entre 4 y 27 fragmentos |
 | Ejecutable 1.1.0 publicado | Misma huella que el compilado |
 
+### 15.5 Versión 1.1.1
+
+La conversión se probó con una biblioteca aparte y sin descargar vídeos de YouTube; la lectura de las manos, como se cuenta en 6.6.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Canción nueva con un color por mano | Usa las manos del vídeo |
+| Vídeo de un solo color | Reparto automático |
+| Fallo al descargar la imagen | La canción se convierte igual |
+| Botón de la mano en una canción ya convertida | Lee el vídeo y se puede deshacer |
+| Programa extraído del ejecutable en una carpeta vacía y sobre una de la 1.1.0 | Igual al del código |
+
 ## 16. Evolución del proyecto e incidencias resueltas
 
 El programa creció por iteraciones cortas: cada petición del usuario se implementó y se revisó antes de pasar a la siguiente.
@@ -577,6 +590,7 @@ El programa creció por iteraciones cortas: cada petición del usuario se implem
 | 13 | Desinstalación, con opción de conservar las canciones |
 | 14 | Instalador autónomo y publicación en GitHub como versión 1.0.0 |
 | 15 | Modo de entrenamiento paso a paso, publicado como versión 1.1.0 |
+| 16 | Mejor reparto de las manos y lectura de las manos del vídeo, publicado como versión 1.1.1 |
 
 ### 16.2 Incidencias
 
@@ -596,7 +610,7 @@ El programa creció por iteraciones cortas: cada petición del usuario se implem
 
 ## 17. Publicación y mantenimiento
 
-El código está publicado en [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) con licencia MIT. La versión 1.1.0, la actual, adjunta `Keyven.exe` (188.928 bytes) como descarga directa.
+El código está publicado en [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) con licencia MIT. La versión 1.1.1, la actual, adjunta `Keyven.exe` (202.240 bytes) como descarga directa.
 
 El repositorio no incluye canciones, modelos ni datos personales: el modelo se descarga de su origen al instalar.
 
@@ -648,9 +662,9 @@ Keyven sirve bien para piano solo; fuera de ese caso la transcripción pierde ca
 | Pantalla de falta de Visual C++ | Sin probar |
 | Descargar una canción completa en una instalación pública nueva | Solo se comprobó la lectura del vídeo |
 | Opción «Actualizar descargas de YouTube» del menú | Solo se ensayó la orden, sin instalar |
-| Instalación desde cero con el ejecutable 1.1.0 | Sin probar; el ensayo fue con la 1.0.0 |
+| Instalación desde cero con el ejecutable 1.1.1 | Solo se comprobó que extrae el programa; el ensayo completo fue con la 1.0.0 |
 | Entrenamiento con un teclado MIDI real y de oído | Solo con pulsaciones simuladas |
-| Actualizar a la 1.1.0 con el ejecutable descargado de GitHub | Sin probar |
+| Actualizar a la 1.1.1 con el ejecutable descargado de GitHub | Solo se ensayó la extracción sobre una carpeta de la 1.1.0 |
 
 ### 18.3 Posibles líneas de mejora
 
@@ -671,14 +685,14 @@ El número entre paréntesis son las líneas de cada fichero.
 ```text
 Keyven/
   lanzador/     PianoGuia.cs (312), Instalador.cs (485)
-  servidor.py (452)      motor.py (357)        partitura.py (504)
-  biblioteca.py (152)    grabado.py (118)      onnx_modelo.py (76)
+  servidor.py (502)      motor.py (450)        partitura.py (599)
+  biblioteca.py (170)    grabado.py (118)      onnx_modelo.py (76)
   equipo.py (70)         sistema.py (69)       descargar_modelo.py (48)
   desinstalar.py (145)   manos_video.py (457)
-  web/          index.html (705), app.js (988), estilo.css (568),
-                inicio.js (354), entrenador.js (270), conversion.js (229),
-                logica.js (220), inicio.css (216), sonido.js (211),
-                gestor.js (191), config.js (164), panel.js (153),
+  web/          index.html (706), app.js (1023), estilo.css (568),
+                inicio.js (354), entrenador.js (270), conversion.js (244),
+                logica.js (306), inicio.css (216), sonido.js (211),
+                gestor.js (207), config.js (164), panel.js (153),
                 entrenamiento.js (149), ui.js (134), partitura.js (126),
                 panel.css (94), conversion.css (39),
                 favicon.svg, iconos.svg, keyven.woff2
