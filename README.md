@@ -1,7 +1,8 @@
 # Keyven
 
 Aprende a tocar en tu teclado MIDI las canciones de piano de YouTube. Pega el enlace: las notas
-caen sobre un teclado en pantalla y la canción espera a que pulses la tecla correcta.
+caen sobre un teclado en pantalla y la canción espera a que pulses la tecla correcta. Unas manos
+translúcidas te enseñan dónde poner cada dedo.
 
 | Tráiler (50 s) | Guía de uso (1 min 32 s) |
 | :---: | :---: |
@@ -38,6 +39,16 @@ El teclado MIDI es opcional: se puede probar con el ratón o con el teclado del 
 En **Práctica** puedes cambiar de canción con el desplegable de arriba a la izquierda. Con el
 sonido en **Piano del PC** puedes elegir el tipo de piano: clásico, de cola, suave, de taberna,
 eléctrico, clavecín o de juguete (son sonidos generados por el programa, no grabaciones).
+
+## Manos guía
+
+En **Práctica**, dos manos translúcidas enseñan cómo colocarte: cada una llega a su sitio antes
+de la nota y el dedo que toca se llena del color de la mano, o de verde cuando pulsas bien. Con
+notas separadas la mano se abre como una de verdad, hasta una novena; si una nota que seguía
+sonando queda más lejos, la suelta, como cuando la sostiene el pedal.
+
+Qué dedo usar lo calcula el programa y es una sugerencia: por MIDI no se puede saber con cuál
+tocas. Las manos se quitan con la casilla **Manos guía**, en la Práctica o en **Ajustes**.
 
 ## Entrenamiento paso a paso
 
@@ -171,7 +182,7 @@ ejecutan con el Python de una instalación:
 ```
 
 ```powershell
-node --test pruebas/logica.test.mjs pruebas/config.test.mjs pruebas/entrenamiento.test.mjs
+node --test pruebas/logica.test.mjs pruebas/config.test.mjs pruebas/entrenamiento.test.mjs pruebas/digitacion.test.mjs pruebas/anatomia.test.mjs
 ```
 
 El nombre de la portada usa **Keyven**, una fuente propia con motivos de notación musical

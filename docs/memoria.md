@@ -4,20 +4,20 @@
 
 ## 1. Resumen
 
-Keyven es una aplicación para Windows que convierte un vídeo de piano de YouTube en una lección interactiva para teclado MIDI. Está publicada en GitHub con licencia MIT; la versión actual, la 1.2.0, permite corregir a mano qué mano toca cada nota de una canción ya convertida.
+Keyven es una aplicación para Windows que convierte un vídeo de piano de YouTube en una lección interactiva para teclado MIDI. Está publicada en GitHub con licencia MIT; la versión actual, la 1.3.0, añade dos manos translúcidas que enseñan qué dedo poner en cada tecla.
 
 El usuario pega un enlace y el programa descarga el audio, lo transcribe a notas con una red neuronal y las muestra cayendo sobre un teclado en pantalla. La canción espera hasta que se pulsa la tecla correcta. Además genera una partitura para piano exportable a PDF.
 
-Todo el procesamiento ocurre en el ordenador del usuario. Un ejecutable de unos 190 KB instala lo necesario la primera vez y no requiere permisos de administrador.
+Todo el procesamiento ocurre en el ordenador del usuario. Un ejecutable de unos 230 KB instala lo necesario la primera vez y no requiere permisos de administrador.
 
 | Dato | Valor |
 | --- | --- |
 | Nombre | Keyven (inicialmente «Piano Guía») |
-| Versión | 1.2.0 |
+| Versión | 1.3.0 |
 | Plataforma | Windows 10 u 11 de 64 bits, con Chrome o Edge |
 | Lenguajes | Python, JavaScript, HTML y CSS, C# |
-| Tamaño del código | Unas 11.700 líneas en 46 ficheros (programa, pruebas y estilos) |
-| Pruebas automáticas | 69 en Python y 39 en JavaScript |
+| Tamaño del código | Unas 12.500 líneas en 51 ficheros (programa, pruebas y estilos) |
+| Pruebas automáticas | 69 en Python y 53 en JavaScript |
 | Primera instalación | Unos 600 MB de descarga; 2 min 19 s en la prueba realizada |
 | Repositorio | [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) |
 | Licencia | MIT |
@@ -48,11 +48,11 @@ Obtener, a partir de un enlace, una guía de práctica sincronizada con el audio
 | Vídeos de YouTube de hasta 20 minutos que no sean en directo | Otras plataformas o ficheros de audio locales |
 | Uso local en un solo PC y un solo usuario | Cuentas, servidor en la nube o sincronización |
 | Windows 10 u 11 de 64 bits | macOS, Linux o móviles |
-| Reparto orientativo entre manos | Digitación (qué dedo usar) |
+| Reparto y digitación orientativos | Comprobar con qué dedo se toca: el MIDI no lo dice |
 
 ## 3. Requisitos
 
-Los requisitos se fueron fijando por iteraciones a partir de las peticiones del usuario; todos los de esta lista están implementados en la versión 1.2.0.
+Los requisitos se fueron fijando por iteraciones a partir de las peticiones del usuario; todos los de esta lista están implementados en la versión 1.3.0.
 
 ### 3.1 Funcionales
 
@@ -75,6 +75,7 @@ Los requisitos se fueron fijando por iteraciones a partir de las peticiones del 
 | RF-15 | Aprender una canción con un entrenamiento guiado por fragmentos y guardar el avance |
 | RF-16 | Usar las manos y, si se ven bien, las notas que muestra el vídeo; si no, reconocerlas del audio y repartirlas automáticamente |
 | RF-17 | Corregir a mano qué mano toca cada nota de una canción convertida |
+| RF-18 | Enseñar en la práctica, con dos manos translúcidas, qué dedo va en cada tecla |
 
 ### 3.2 No funcionales
 
@@ -101,7 +102,7 @@ Keyven tiene tres piezas en el mismo ordenador: un ejecutable, un servidor local
 | Servidor en Python | Las librerías de transcripción y de descarga existen en Python |
 | HTTP solo en el propio equipo | Separa interfaz y motor sin exponer nada a la red |
 | Sin marcos ni paquetes en la interfaz | La página se sirve tal cual, sin paso de compilación |
-| Ejecutable en C# | El compilador viene con Windows; el resultado es un fichero de unos 190 KB |
+| Ejecutable en C# | El compilador viene con Windows; el resultado es un fichero de unos 230 KB |
 | Datos fuera del programa | El código se puede actualizar o quitar sin tocar las canciones |
 
 ### 4.2 Componentes
@@ -109,9 +110,9 @@ Keyven tiene tres piezas en el mismo ordenador: un ejecutable, un servidor local
 | Componente | Tecnología | Ficheros principales | Líneas |
 | --- | --- | --- | --- |
 | Lanzador e instalador | C# 5 | `lanzador/PianoGuia.cs`, `lanzador/Instalador.cs` | 797 |
-| Servidor y motor | Python 3.13 | 11 módulos en la raíz | 3.115 |
-| Interfaz web | JavaScript, HTML, CSS | `web/` | 5.054 |
-| Pruebas | unittest y node:test | `pruebas/` | 1.370 |
+| Servidor y motor | Python 3.13 | 11 módulos en la raíz | 3.181 |
+| Interfaz web | JavaScript, HTML, CSS | `web/` | 6.416 |
+| Pruebas | unittest y node:test | `pruebas/` | 1.572 |
 | Construcción y fuente tipográfica | PowerShell y Python | `construir.ps1`, `fuente/`, `requirements.txt` | 558 |
 
 ## 5. Tecnologías y dependencias
@@ -353,7 +354,7 @@ Para el desarrollo del frontend se ha usado Claude, el asistente de inteligencia
 | --- | --- |
 | Inicio | Portada animada, carrusel de hasta 24 canciones, demostración, cuatro formas de practicar y guía en tres pasos |
 | Biblioteca | Carpetas laterales, alta por enlace, búsqueda, orden y acciones por canción; admite arrastrar a carpetas |
-| Práctica | Selector de canción, indicación de la siguiente nota, lienzo, transporte, bucle A/B y controles; en el entrenamiento, la lección, el mapa de fragmentos y la tarjeta de resultado |
+| Práctica | Selector de canción, indicación de la siguiente nota, lienzo con las manos guía, transporte, bucle A/B y controles; en el entrenamiento, la lección, el mapa de fragmentos y la tarjeta de resultado |
 | Editor | Selector de canción, notas en vertical con el color de cada mano, selección por clic o recuadro, deshacer y rehacer, audio original y guardado |
 | Partitura | Vista de las páginas, ajustes de compás, figuras y versión, y descarga en PDF |
 | Ajustes | Tres apartados: estilo, interfaz y técnico |
@@ -365,7 +366,7 @@ Las carátulas y la portada se dibujan en lienzo a partir de las notas de cada c
 | Apartado | Opciones |
 | --- | --- |
 | Estilo | Tema oscuro, medianoche o claro; color de acento; color de cada mano; portada (atardecer, océano, bosque, nocturno); forma de las notas |
-| Interfaz | Tamaño de cada pestaña y de la barra (80 a 150 %); pantalla de arranque; animaciones; nombres de notas y teclas; segundos de anticipación; altura del teclado; marcador |
+| Interfaz | Tamaño de cada pestaña y de la barra (80 a 150 %); pantalla de arranque; animaciones; nombres de notas y teclas; manos guía; segundos de anticipación; altura del teclado; marcador |
 | Técnico | Gráfica o procesador; entrada y canal MIDI; octava; tamaño del teclado; volúmenes; margen de acierto; compensación de retraso; datos del sistema, carpeta, registro y desinstalación |
 
 Tamaños de fábrica: inicio 130 %, biblioteca 115 %, práctica 100 %, editor 100 %, partitura 100 %, ajustes 130 % y barra superior 130 %. Los ajustes se guardan en el navegador y, al leerlos, solo se aceptan valores válidos.
@@ -376,6 +377,9 @@ Tamaños de fábrica: inicio 130 %, biblioteca 115 %, práctica 100 %, editor 10
 | --- | --- |
 | `app.js` | Navegación, reloj de la canción, práctica, MIDI y dibujo |
 | `logica.js` | Lógica musical sin pantalla: manos, limpieza, rango, filtros |
+| `digitacion.js` | Manos guía: qué dedo toca cada nota y cómo está cada mano en cada momento |
+| `anatomia.js` | Manos guía: el esqueleto de la mano y hasta dónde llega cada dedo |
+| `fantasma.js` | Manos guía: dibujo de la silueta translúcida |
 | `entrenamiento.js` y `entrenador.js` | Entrenamiento: corte en fragmentos, evaluación y lección en pantalla |
 | `editor.js` | Editor de manos: dibujo, selección, historial y guardado |
 | `sonido.js` | Síntesis de los pianos |
@@ -444,9 +448,18 @@ El avance se guarda en el campo `progreso` de `meta.json`: una cadena de unos y 
 
 La lógica está en `entrenamiento.js`, sin pantalla y con pruebas propias; `entrenador.js` se ocupa de lo que se ve.
 
+### 12.6 Manos guía
+
+Añadidas en la versión 1.3.0, son dos siluetas translúcidas sobre el teclado que enseñan cómo colocarse. Cada mano llega a su sitio antes de la nota; el dedo que toca se llena del color de la mano y pasa a verde al acertar. Se quitan con una casilla de la Práctica o en Ajustes.
+
+- **Digitación:** `digitacion.js` elige los dedos mirando la canción entera, por programación dinámica: puntúa lo forzado de cada acorde y lo que cuesta pasar al siguiente, con el paso del pulgar en las escalas. Es una sugerencia, no la de una partitura.
+- **Forma:** `anatomia.js` es un esqueleto de huesos de longitud fija. Para llegar lejos los dedos solo giran en los nudillos, sobre todo el pulgar y el meñique, hasta una novena.
+- **Notas que no se alcanzan:** si la mano tiene que irse a más de una novena, o ese dedo hace falta en otra tecla, suelta la nota; en un piano la sostendría el pedal.
+- **Dibujo:** `fantasma.js` traza cada mano de un solo contorno. Para las palmas la práctica deja una banda libre debajo del teclado.
+
 ## 13. Ejecutable, instalación y desinstalación
 
-Keyven se reparte como un único `Keyven.exe` de unos 190 KB, que lleva dentro el programa y descarga el resto. No pide permisos de administrador.
+Keyven se reparte como un único `Keyven.exe` de unos 230 KB, que lleva dentro el programa y descarga el resto. No pide permisos de administrador.
 
 ### 13.1 Construcción
 
@@ -526,7 +539,7 @@ Descargar vídeos puede estar limitado por las condiciones de YouTube y los dere
 
 ## 15. Pruebas y resultados
 
-Las 108 pruebas automáticas pasan (69 en Python y 39 en JavaScript). La instalación desde cero se ensayó, con la versión 1.0.0, en un equipo limpio simulado.
+Las 122 pruebas automáticas pasan (69 en Python y 53 en JavaScript). La instalación desde cero se ensayó, con la versión 1.0.0, en un equipo limpio simulado.
 
 ### 15.1 Pruebas automáticas
 
@@ -539,10 +552,12 @@ Las 108 pruebas automáticas pasan (69 en Python y 39 en JavaScript). La instala
 | `logica.test.mjs` | 22 | Manos, limpieza, rango del teclado, pulsaciones y filtros |
 | `config.test.mjs` | 6 | Carga y validación de ajustes |
 | `entrenamiento.test.mjs` | 11 | Corte en fragmentos, pasos de la lección, evaluación, velocidad y progreso |
+| `digitacion.test.mjs` | 9 | Dedos elegidos, posturas y movimiento de cada mano |
+| `anatomia.test.mjs` | 5 | Huesos que no se estiran, apertura y alcance |
 
 ```powershell
 & "$env:USERPROFILE\.pianoguia\venv\Scripts\python.exe" -m unittest pruebas/prueba_servidor.py pruebas/prueba_partitura.py pruebas/prueba_desinstalar.py pruebas/prueba_manos.py
-node --test pruebas/logica.test.mjs pruebas/config.test.mjs pruebas/entrenamiento.test.mjs
+node --test pruebas/logica.test.mjs pruebas/config.test.mjs pruebas/entrenamiento.test.mjs pruebas/digitacion.test.mjs pruebas/anatomia.test.mjs
 ```
 
 Aparte, `prueba_motor.py` sintetiza el *Himno a la alegría* con bajo y comprueba que el modelo lo reconoce. En la instalación de prueba detectó las 19 notas esperadas.
@@ -615,6 +630,17 @@ El editor se probó en el navegador sobre una copia de una canción, con la inte
 | Quitar los cambios | Vuelven las manos de antes |
 | Guardar en una instalación real | Funciona tras reiniciar Keyven |
 
+### 15.8 Versión 1.3.0
+
+Las manos guía se probaron en el navegador y midiendo las posturas en dos canciones reales, sin teclado MIDI.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Dedo que toca sobre su tecla | Al menos el 98,5 % del tiempo; falla por una tecla o tecla y media en acordes de más de una novena |
+| Dibujo en la práctica | 60 imágenes por segundo, sin errores, en varios tamaños de ventana |
+| Huesos | No se estiran en ninguna postura |
+| Programa extraído del ejecutable en una carpeta vacía y sobre una de la 1.2.0 | Igual al del código, y arranca |
+
 ## 16. Evolución del proyecto e incidencias resueltas
 
 El programa creció por iteraciones cortas: cada petición del usuario se implementó y se revisó antes de pasar a la siguiente.
@@ -641,6 +667,7 @@ El programa creció por iteraciones cortas: cada petición del usuario se implem
 | 16 | Mejor reparto de las manos y lectura de las manos del vídeo, publicado como versión 1.1.1 |
 | 17 | Notas leídas del vídeo y limpieza de las notas de más, publicado como versión 1.1.2 |
 | 18 | Editor para corregir qué mano toca cada nota, publicado como versión 1.2.0 |
+| 19 | Manos guía translúcidas con apertura natural, publicado como versión 1.3.0 |
 
 ### 16.2 Incidencias
 
@@ -658,10 +685,11 @@ El programa creció por iteraciones cortas: cada petición del usuario se implem
 | Una instalación a medias se daba por buena | La comprobación no miraba todos los componentes | Exigir también Deno y FFmpeg |
 | Canciones densas cortadas en hasta 55 fragmentos de 1 a 3 segundos | El límite de acordes mandaba sobre la duración | Fragmentos de 6 a 12 segundos y hasta 48 acordes |
 | Muchas más notas en pantalla que en el vídeo, sobre todo con pedal | El modelo inventa resonancias y deja las teclas pulsadas mientras dura el pedal | Leerlas del vídeo cuando se puede y, si no, filtrar las dudosas y soltar cada mano al tocar lo siguiente |
+| Las manos guía se deformaban con notas muy separadas | Los dedos se estiraban hasta la tecla y una nota larga retenía un dedo mientras la mano se iba | Huesos de longitud fija y soltar la nota que no se alcanza |
 
 ## 17. Publicación y mantenimiento
 
-El código está publicado en [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) con licencia MIT. La versión 1.1.2, la actual, adjunta `Keyven.exe` (208.384 bytes) como descarga directa.
+El código está publicado en [github.com/Roalvo15-YT/Keyven](https://github.com/Roalvo15-YT/Keyven) con licencia MIT. La versión 1.3.0, la actual, adjunta `Keyven.exe` (231.424 bytes) como descarga directa.
 
 El repositorio no incluye canciones, modelos ni datos personales: el modelo se descarga de su origen al instalar.
 
@@ -698,7 +726,8 @@ Keyven sirve bien para piano solo; fuera de ese caso la transcripción pierde ca
 - Otros instrumentos o la voz confunden al modelo.
 - Vídeos de hasta 20 minutos y nunca en directo.
 - Puede haber notas erróneas, sobre todo con mucho pedal o reverberación.
-- El compás y las figuras son estimaciones, y también el reparto de manos cuando el vídeo no lo enseña; no se indica la digitación.
+- El compás y las figuras son estimaciones, y también el reparto de manos cuando el vídeo no lo enseña.
+- La digitación de las manos guía es una sugerencia calculada, y en acordes de más de una novena algún dedo queda fuera de su tecla.
 - Las manos del vídeo no se leen si los dos colores son muy parecidos, cambian a mitad de la canción o el teclado se ve en perspectiva o tapado.
 - El entrenamiento corta por tiempo y pausas, no por compases ni estrofas.
 - El editor solo cambia de mano: no corrige teclas ni duraciones.
@@ -714,16 +743,16 @@ Keyven sirve bien para piano solo; fuera de ese caso la transcripción pierde ca
 | Pantalla de falta de Visual C++ | Sin probar |
 | Descargar una canción completa en una instalación pública nueva | Solo se comprobó la lectura del vídeo |
 | Opción «Actualizar descargas de YouTube» del menú | Solo se ensayó la orden, sin instalar |
-| Instalación desde cero con el ejecutable 1.2.0 | Solo se comprobó que extrae el programa; el ensayo completo fue con la 1.0.0 |
+| Instalación desde cero con el ejecutable 1.3.0 | Solo se comprobó que extrae el programa; el ensayo completo fue con la 1.0.0 |
 | Entrenamiento con un teclado MIDI real y de oído | Solo con pulsaciones simuladas |
-| Actualizar a la 1.2.0 con el ejecutable descargado de GitHub | Solo se ensayó la extracción sobre una carpeta de la 1.1.2 |
+| Actualizar a la 1.3.0 con el ejecutable descargado de GitHub | Solo se ensayó la extracción sobre una carpeta de la 1.2.0 |
+| Manos guía con un teclado MIDI real | Solo con pulsaciones simuladas |
 
 ### 18.3 Posibles líneas de mejora
 
 - Firmar el ejecutable para evitar el aviso de Windows.
 - Añadir canciones desde ficheros de audio o MIDI del propio equipo.
 - Editor para corregir notas mal reconocidas.
-- Sugerencia de digitación.
 - Historial de intentos para ver la evolución en cada canción.
 - Pruebas automáticas en cada cambio del repositorio.
 - Versiones para macOS y Linux.
@@ -741,14 +770,15 @@ Keyven/
   biblioteca.py (220)    grabado.py (118)      onnx_modelo.py (76)
   equipo.py (70)         sistema.py (69)       descargar_modelo.py (48)
   desinstalar.py (145)   manos_video.py (763)
-  web/          index.html (761), app.js (1041), editor.js (585),
-                estilo.css (568), inicio.js (354), logica.js (306),
-                entrenador.js (270), conversion.js (245), inicio.css (216),
-                gestor.js (214), sonido.js (211), entrenamiento.js (164),
-                config.js (164), panel.js (153), ui.js (134),
+  web/          app.js (1061), index.html (766), editor.js (585),
+                estilo.css (568), inicio.js (354), fantasma.js (325),
+                logica.js (306), entrenador.js (270), conversion.js (245),
+                digitacion.js (237), inicio.css (216), gestor.js (214),
+                sonido.js (211), entrenamiento.js (164), config.js (164),
+                panel.js (153), anatomia.js (151), ui.js (134),
                 partitura.js (126), panel.css (94), conversion.css (39),
                 editor.css (33), favicon.svg, iconos.svg, keyven.woff2
-  pruebas/      8 ficheros
+  pruebas/      10 ficheros
   fuente/       crear_fuente.py (447), Keyven.ttf
   construir.ps1 (95), requirements.txt, README.md, LICENSE
 ```
@@ -773,7 +803,8 @@ Keyven/
 4. En **Biblioteca**, pegar el enlace de un vídeo de piano.
 5. En **Práctica**, detectar el tamaño del teclado y elegir modo, manos y velocidad; el entrenamiento paso a paso enseña la canción por partes.
 6. Si alguna nota está en la mano que no es, corregirla en **Editor**.
-7. Para cerrar, cerrar la pestaña o usar **Salir** en el icono junto al reloj.
+7. Las manos guía enseñan dónde poner los dedos; se quitan con su casilla.
+8. Para cerrar, cerrar la pestaña o usar **Salir** en el icono junto al reloj.
 
 ### Anexo D. Controles sin teclado MIDI
 

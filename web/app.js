@@ -13,6 +13,8 @@ import { crearPanel, enlazar, reflejar } from './panel.js';
 import { crearConversion } from './conversion.js';
 import { crearPartitura } from './partitura.js';
 import { crearEditor } from './editor.js';
+import { digitar, posicion, poseEn, prepararGuia } from './digitacion.js';
+import { crearFantasma } from './fantasma.js';
 import { cortarFragmentos, crearPlan } from './entrenamiento.js';
 import { crearEntrenador } from './entrenador.js';
 
@@ -25,6 +27,7 @@ const CONTROLES = ['reproducir', 'reiniciar', 'barra', 'marcaA', 'marcaB'];
 const ALTO_TECLADO = { bajo: [0.19, 130], medio: [0.26, 190], alto: [0.35, 270] };
 const piano = new Piano();
 const pulsaciones = new Pulsaciones();
+const fantasma = crearFantasma();
 
 
 let cancion = null;
@@ -32,6 +35,7 @@ let notas = []; // todas, ya adaptadas a este teclado
 let mias = []; // las que tiene que tocar el usuario
 let acompanamiento = []; // las que toca el PC
 let grupos = []; // `mias` agrupadas en acordes
+let guia = {}; // cómo se colocan las manos en `mias`
 let tiempo = 0; // posición en la canción, en segundos
 let sonando = false;
 let esperando = false;
@@ -81,7 +85,7 @@ function preparar() {
     const base = notasDelNivel(asignarManos(limpiar(cancion.notas)));
     const [min, max] = rango();
     const r = ajustarRango(base, min, max);
-    notas = r.notas;
+    notas = digitar(r.notas); // con la canción entera: en la lección se usan los mismos dedos
     const cambios = [];
     if (r.desplazamiento) cambios.push(`canción movida ${Math.abs(r.desplazamiento / 12)} octava(s) ${r.desplazamiento > 0 ? 'arriba' : 'abajo'}`);
     if (r.plegadas) cambios.push(`${r.plegadas} notas cambiadas de octava`);
@@ -94,6 +98,7 @@ function preparar() {
   if (modoActual() === 'escuchar') acompanamiento = notas;
   else acompanamiento = mano === 'ambas' ? [] : notas.filter((n) => n.m !== mano);
   grupos = agrupar(mias);
+  guia = prepararGuia(mias);
 }
 
 function saltar(t) {
@@ -598,7 +603,9 @@ function medidas() {
   const alto = lienzo.clientHeight;
   const [parte, maximo] = ALTO_TECLADO[ajustes.altoTeclado];
   const teclado = Math.min(Math.max(alto * parte, 80), maximo);
-  return { ancho, alto, teclado, suelo: alto - teclado };
+  // Debajo del teclado queda sitio para las palmas y las muñecas de las manos guía.
+  const banda = ajustes.manosGuia && cancion ? Math.round(Math.min(Math.max(teclado * 0.9, 60), alto * 0.23)) : 0;
+  return { ancho, alto, teclado, suelo: alto - teclado - banda };
 }
 
 /** Qué teclas hay que pulsar ahora (o las siguientes), con su mano. */
@@ -706,6 +713,19 @@ function dibujar() {
       }
     }
   }
+  if (ajustes.manosGuia && cancion && !calibrando) dibujarManos(mapa, { ancho, alto, teclado, suelo }, latido);
+}
+
+/** Las manos translúcidas, donde toca tenerlas en este momento. */
+function dibujarManos(mapa, medida, latido) {
+  const [primera, blanca] = [...mapa].find(([, k]) => !k.negra);
+  const x = (u) => blanca.x + blanca.w / 2 + (u - posicion(primera)) * blanca.w;
+  const manos = [['I', ajustes.colorIzq], ['D', ajustes.colorDer]]
+    .map(([mano, color]) => ({ mano, color, dedos: poseEn(guia[mano], tiempo) }))
+    .filter((m) => m.dedos);
+  fantasma.dibujar(g2d, manos, { ...medida, x, w: blanca.w }, {
+    pulsada: (p) => pulsaciones.estaAbajo(p), esperando, latido,
+  });
 }
 
 let ultimaPista = '';
