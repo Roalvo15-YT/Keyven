@@ -17,8 +17,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Keyven")]
 [assembly: AssemblyProduct("Keyven")]
 [assembly: AssemblyDescription("Aprende a tocar en el piano las canciones de YouTube con tu teclado MIDI")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 class PianoGuia : ApplicationContext
 {

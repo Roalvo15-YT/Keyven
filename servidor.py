@@ -289,6 +289,19 @@ class Peticion(BaseHTTPRequestHandler):
         self._enviar(HTTPStatus.OK, cuerpo, "application/pdf",
                      {"Content-Disposition": f"attachment; filename=\"partitura.pdf\"; filename*=UTF-8''{nombre}"})
 
+    def _seguimiento(self, clave, notas):
+        cancion = motor.leer_cancion(clave)
+        if not cancion:
+            return self._error(HTTPStatus.NOT_FOUND, "Esa canción ya no está.")
+        try:
+            resultado = grabado.seguir(cancion, notas)
+        except motor.ErrorMotor:
+            raise
+        except Exception as e:
+            traceback.print_exc()
+            return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, f"No se ha podido crear la partitura: {e}")
+        self._json(resultado)
+
     def _conexion_cerrada(self):
         """¿Ha cortado el navegador mientras esperábamos? (cerró la pestaña, o entero)"""
         try:
@@ -371,8 +384,9 @@ class Peticion(BaseHTTPRequestHandler):
             largo = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             largo = -1
-        # El editor manda de una vez todas las notas cambiadas; lo demás son órdenes cortas.
-        if not 0 <= largo <= (1_000_000 if self.path.startswith("/api/reparto/") else 10_000):
+        # El editor y la partitura de la práctica mandan notas; lo demás son órdenes cortas.
+        con_notas = self.path.startswith(("/api/reparto/", "/api/seguimiento/"))
+        if not 0 <= largo <= (1_000_000 if con_notas else 10_000):
             self.close_connection = True
             return self._error(HTTPStatus.BAD_REQUEST, "Petición no válida")
         cuerpo = self.rfile.read(largo)
@@ -439,6 +453,8 @@ class Peticion(BaseHTTPRequestHandler):
                 return self._json(pedir_manos(clave))
             if (metodo, tipo) == ("DELETE", "manos") and clave:
                 return self._json(quitar_manos(clave))
+            if (metodo, tipo) == ("POST", "seguimiento") and clave:
+                return self._seguimiento(clave, datos.get("notas"))
             if (metodo, tipo) in (("PATCH", "reparto"), ("DELETE", "reparto")) and clave:
                 if metodo == "PATCH":
                     biblioteca.cambiar_reparto(clave, datos.get("cambios"))

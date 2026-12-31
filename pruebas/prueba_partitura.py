@@ -106,6 +106,33 @@ class Escritura(unittest.TestCase):
         sencilla = partitura.crear(vals(), "Vals", nivel="sencilla")[1]
         self.assertEqual(sencilla, completa)
 
+    def test_cada_nota_practicada_se_reconoce_en_el_dibujo(self):
+        # Como las manda la práctica: con su mano y, aquí, una octava más arriba y sin el bajo.
+        practicadas = [{**n, "p": n["p"] + 12} for n in partitura.asignar_manos(vals()) if n["p"] > 50]
+        xml, datos = partitura.crear(vals(), "Vals", escritas=practicadas)
+        self.comprobar_compases(xml, 12)
+        self.assertEqual(datos["compases"], partitura.crear(vals(), "Vals")[1]["compases"])
+
+        escritas = {n.get("id"): n for n in ET.fromstring(xml).iter("note") if n.get("id")}
+        self.assertEqual(len(datos["ids"]), len(practicadas))
+        for n, nombre in zip(practicadas, datos["ids"]):
+            figura = escritas[nombre]
+            self.assertEqual(figura.findtext("staff"), "1" if n["m"] == "D" else "2")
+            octava = int(figura.findtext("pitch/octave"))
+            self.assertEqual(octava, n["p"] // 12 - 1)
+
+    def test_las_notas_ligadas_se_encienden_juntas(self):
+        larga = {**nota(60, 0, 3.0), "m": "D"}
+        xml, datos = partitura.crear(marcha(), "Larga", escritas=[larga])
+        nombres = [n.get("id") for n in ET.fromstring(xml).iter("note") if n.get("id")]
+        primera = datos["ids"][0]
+        self.assertGreater(len(nombres), 1)
+        self.assertEqual(nombres[0], primera)
+        self.assertTrue(all(n.startswith(primera + "-") for n in nombres[1:]), nombres)
+
+    def test_la_hoja_de_siempre_no_lleva_nombres(self):
+        self.assertNotIn('<note id=', partitura.crear(vals(), "Vals")[0])
+
     def test_notas_sueltas_y_titulos_raros(self):
         for notas in ([nota(60, 0, 0.5)], [nota(60, 3.2, 0.04), nota(61, 9.9, 30)]):
             xml, _ = partitura.crear(notas, 'A <b> & "c"\x07')
@@ -163,6 +190,21 @@ class Servidor(unittest.TestCase):
         estado, r, pdf = self.pedir("GET", ruta + "/partitura.pdf")
         self.assertEqual((estado, r.headers["Content-Type"], pdf[:5]), (200, "application/pdf", b"%PDF-"))
         self.assertIn("Vals%20de%20prueba.pdf", r.headers["Content-Disposition"])
+
+    def test_la_que_se_sigue_al_practicar(self):
+        practicadas = [[n["p"], n["t"], n["d"], n["m"]] for n in partitura.asignar_manos(vals())]
+        ruta = f"/api/seguimiento/{self.ID}"
+        estado, _, cuerpo = self.pedir("POST", ruta, {"notas": practicadas})
+        datos = json.loads(cuerpo)
+        self.assertEqual((estado, len(datos["ids"])), (200, len(practicadas)))
+        for nombre in datos["ids"]:
+            self.assertIn(f'id="{nombre}"', datos["svg"])
+        self.assertNotIn("Vals de prueba", datos["svg"])
+
+        for malas in (None, [], [[60, 0, 1]], [[200, 0, 1, "D"]], [[60, -1, 1, "D"]], [[60, 0, 1, "X"]],
+                      [["60", 0, 1, "D"]], [[60, float("nan"), 1, "D"]]):
+            self.assertEqual(self.pedir("POST", ruta, {"notas": malas})[0], 400, malas)
+        self.assertEqual(self.pedir("POST", "/api/seguimiento/noexiste000", {"notas": practicadas})[0], 404)
 
     def test_de_una_cancion_que_no_existe(self):
         self.assertEqual(self.pedir("GET", "/api/canciones/noexiste000/partitura")[0], 404)

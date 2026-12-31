@@ -15,6 +15,7 @@ import { crearPartitura } from './partitura.js';
 import { crearEditor } from './editor.js';
 import { digitar, posicion, poseEn, prepararGuia } from './digitacion.js';
 import { crearFantasma } from './fantasma.js';
+import { crearSeguimiento } from './seguimiento.js';
 import { cortarFragmentos, crearPlan } from './entrenamiento.js';
 import { crearEntrenador } from './entrenador.js';
 
@@ -28,6 +29,9 @@ const ALTO_TECLADO = { bajo: [0.19, 130], medio: [0.26, 190], alto: [0.35, 270] 
 const piano = new Piano();
 const pulsaciones = new Pulsaciones();
 const fantasma = crearFantasma();
+const seguimiento = crearSeguimiento($('seguimiento'), {
+  pedir: (id, notas) => api(`/api/seguimiento/${id}`, { metodo: 'POST', datos: { notas } }),
+});
 
 
 let cancion = null;
@@ -81,11 +85,12 @@ function notasDelNivel(limpias) {
 function preparar() {
   notas = [];
   let aviso = '';
+  let todas = []; // la canción entera como se va a tocar: es lo que lleva la partitura
   if (cancion) {
     const base = notasDelNivel(asignarManos(limpiar(cancion.notas)));
     const [min, max] = rango();
     const r = ajustarRango(base, min, max);
-    notas = digitar(r.notas); // con la canción entera: en la lección se usan los mismos dedos
+    notas = todas = digitar(r.notas); // con la canción entera: en la lección se usan los mismos dedos
     const cambios = [];
     if (r.desplazamiento) cambios.push(`canción movida ${Math.abs(r.desplazamiento / 12)} octava(s) ${r.desplazamiento > 0 ? 'arriba' : 'abajo'}`);
     if (r.plegadas) cambios.push(`${r.plegadas} notas cambiadas de octava`);
@@ -99,6 +104,7 @@ function preparar() {
   else acompanamiento = mano === 'ambas' ? [] : notas.filter((n) => n.m !== mano);
   grupos = agrupar(mias);
   guia = prepararGuia(mias);
+  seguimiento.poner(cancion?.id, todas, mano);
 }
 
 function saltar(t) {
@@ -343,7 +349,10 @@ function mostrarVista(nueva) {
   conversion.compacto(['practica', 'editor', 'partitura', 'ajustes'].includes(nueva));
   if (nueva === 'practica') listarEnPractica().catch((e) => mensaje(e.message, true));
   if (nueva === 'biblioteca') gestor.recargar().catch((e) => avisoError(e.message));
-  if (nueva === 'partitura') partitura.mostrar();
+  if (nueva === 'partitura') {
+    partitura.mostrar();
+    seguimiento.olvidar(); // allí se cambian el compás y el tempo
+  }
   if (nueva === 'editor') editor.mostrar();
   if (nueva === 'ajustes') panel.mostrar();
   if (nueva === 'inicio') inicioMenu.mostrar();
@@ -608,20 +617,16 @@ function medidas() {
   return { ancho, alto, teclado, suelo: alto - teclado - banda };
 }
 
-/** Qué teclas hay que pulsar ahora (o las siguientes), con su mano. */
-function objetivo() {
-  const mapa = new Map();
-  if (!cancion) return mapa;
-  if (modoActual() === 'esperar') {
-    const grupo = grupos[iGrupo];
-    if (grupo) grupo.notas.forEach((n) => mapa.set(n.p, n.m));
-  } else {
-    for (const n of mias) {
-      if (n.t > tiempo) break;
-      if (tiempo <= n.t + n.d) mapa.set(n.p, n.m);
-    }
+/** Las notas que hay que pulsar ahora (o las siguientes). */
+function queTocan() {
+  if (!cancion) return [];
+  if (modoActual() === 'esperar') return grupos[iGrupo]?.notas ?? [];
+  const ahora = [];
+  for (const n of mias) {
+    if (n.t > tiempo) break;
+    if (tiempo <= n.t + n.d) ahora.push(n);
   }
-  return mapa;
+  return ahora;
 }
 
 function etiqueta(texto, x, y, tam, color) {
@@ -643,21 +648,27 @@ function dibujar() {
 
   const mapa = teclas(ancho);
   const pps = suelo / ajustes.segundosVista;
-  const meta = objetivo();
+  const tocan = queTocan();
+  const meta = new Map(tocan.map((n) => [n.p, n.m])); // tecla -> mano
+  // En «esperar», lo que aún tarda se ve apagado.
+  const lejana = modoActual() === 'esperar' && grupos[iGrupo]?.t - tiempo > 0.8;
+  // Con la partitura, encima del teclado va ella en lugar de las notas que caen.
+  const seguir = ajustes.seguir === 'partitura' && !!cancion;
+  seguimiento.mostrar(seguir);
   const tema = TEMAS[ajustes.tema];
   const color = { D: [ajustes.colorDer, oscurecer(ajustes.colorDer)], I: [ajustes.colorIzq, oscurecer(ajustes.colorIzq)] };
   const rotulo = { D: textoSobre(ajustes.colorDer), I: textoSobre(ajustes.colorIzq) };
 
   // Guías verticales en cada Do.
   g2d.fillStyle = tema.guia;
-  for (const [p, k] of mapa) if (p % 12 === 0) g2d.fillRect(k.x, 0, 1, suelo);
+  for (const [p, k] of mapa) if (!seguir && p % 12 === 0) g2d.fillRect(k.x, 0, 1, suelo);
 
   // Notas que caen.
   g2d.save();
   g2d.beginPath();
   g2d.rect(0, 0, ancho, suelo);
   g2d.clip();
-  for (const n of notas) {
+  for (const n of seguir ? [] : notas) {
     if (n.t > tiempo + ajustes.segundosVista) break;
     if (n.t + n.d < tiempo - 0.1) continue;
     const k = mapa.get(n.p);
@@ -696,7 +707,6 @@ function dibujar() {
       if (abajo) relleno = malas.has(p) ? '#e5606b' : mano ? '#4cc38a' : '#a7b1cc';
 
       // Late mientras se espera; se ve apagada si la nota aún tarda.
-      const lejana = modoActual() === 'esperar' && grupos[iGrupo]?.t - tiempo > 0.8;
       g2d.fillStyle = relleno;
       g2d.globalAlpha = mano && !abajo ? (esperando ? latido : lejana ? 0.45 : 1) : 1;
       g2d.beginPath();
@@ -714,6 +724,7 @@ function dibujar() {
     }
   }
   if (ajustes.manosGuia && cancion && !calibrando) dibujarManos(mapa, { ancho, alto, teclado, suelo }, latido);
+  if (seguir) seguimiento.dibujar(tiempo, suelo - 4, tocan, lejana);
 }
 
 /** Las manos translúcidas, donde toca tenerlas en este momento. */

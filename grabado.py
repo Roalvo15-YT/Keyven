@@ -55,7 +55,7 @@ def escribir(cancion):
     return xml, {**datos, "opciones": opciones}
 
 
-def dibujar(xml):
+def dibujar(xml, ajustes=_AJUSTES_VEROVIO):
     """Una imagen SVG por página."""
     try:
         import verovio
@@ -66,12 +66,51 @@ def dibujar(xml):
         # y el servidor atiende cada petición en uno distinto.
         grabador = verovio.toolkit(False)
         grabador.setResourcePath(str(Path(verovio.__file__).parent / "data"))
-        grabador.setOptions(_AJUSTES_VEROVIO)
+        grabador.setOptions(ajustes)
         if not grabador.loadData(xml):
             raise motor.ErrorMotor("No he podido dibujar la partitura.")
         paginas = [grabador.renderToSVG(n) for n in range(1, grabador.getPageCount() + 1)]
     # Verovio escribe mal el guion del número de página.
     return [p.replace(_GUION_ROTO, "\u2013") for p in paginas]
+
+
+# Toda la canción en un solo renglón: la práctica lo va desplazando.
+_AJUSTES_TIRA = {
+    "breaks": "none", "adjustPageWidth": True, "adjustPageHeight": True,
+    "pageWidth": 100000, "pageHeight": 60000,
+    "pageMarginTop": 10, "pageMarginBottom": 10, "pageMarginLeft": 20, "pageMarginRight": 20,
+    "scale": 100, "svgViewBox": True, "header": "none", "footer": "none",
+}
+MAX_NOTAS = 20000
+
+
+def _escritas(notas):
+    """Las notas que manda la práctica, cada una como [tecla, inicio, duración, mano]."""
+    def segundos(x):
+        return type(x) in (int, float) and 0 <= x <= 36000
+
+    if not (isinstance(notas, list) and 0 < len(notas) <= MAX_NOTAS and all(
+            isinstance(n, list) and len(n) == 4 and type(n[0]) is int and 0 <= n[0] <= 127
+            and segundos(n[1]) and segundos(n[2]) and n[3] in ("I", "D") for n in notas)):
+        raise motor.ErrorMotor("Las notas para la partitura no son válidas.")
+    return [{"p": p, "t": t, "d": d, "m": m} for p, t, d, m in notas]
+
+
+def seguir(cancion, notas):
+    """La partitura que se sigue al practicar: el dibujo y cómo se llama cada nota en él.
+
+    Lleva las notas tal como se van a tocar (octava, nivel y manos) sobre los mismos
+    compases que la de la pestaña Partitura.
+    """
+    escritas = _escritas(notas)
+    opciones = validar(cancion.get("partitura") or {})
+    try:
+        # Sin título: así en el dibujo no entra nada escrito por nadie.
+        xml, datos = partitura.crear(cancion["notas"], "", opciones["compas"], opciones["tempo"],
+                                     escritas=escritas)
+    except ValueError as e:
+        raise motor.ErrorMotor(str(e)) from e
+    return {"svg": dibujar(xml, _AJUSTES_TIRA)[0], "ids": datos["ids"]}
 
 
 def _navegador():

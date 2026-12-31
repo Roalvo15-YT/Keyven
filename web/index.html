@@ -256,6 +256,12 @@
 
     <main>
       <canvas id="lienzo"></canvas>
+      <div id="seguimiento" hidden>
+        <div class="tira"></div>
+        <div class="cabeza"></div>
+        <i class="cursor" hidden></i>
+        <p class="estado" role="status"></p>
+      </div>
       <div id="tarjeta" class="tarjeta" role="status" hidden>
         <h3 id="tarjetaTitulo"></h3>
         <p id="tarjetaTexto"></p>
@@ -298,6 +304,12 @@
       </div>
 
       <div class="ajustes">
+        <label class="ajuste"><span>Seguir con</span>
+          <select id="seguir" data-ajuste="seguir">
+            <option value="cascada">Notas que caen</option>
+            <option value="partitura">Partitura</option>
+          </select>
+        </label>
         <label class="ajuste"><span>Modo</span>
           <select id="modo" data-ajuste="modo">
             <option value="entrenar">Entrenamiento paso a paso</option>
@@ -584,6 +596,13 @@
             <div class="control tramos">
               <label><input type="radio" name="cifrado" data-ajuste="cifrado" value="es"><span>Do Re Mi</span></label>
               <label><input type="radio" name="cifrado" data-ajuste="cifrado" value="en"><span>C D E</span></label>
+            </div>
+          </div>
+          <div class="opcion">
+            <div><strong>Seguir la canción con</strong><small>Con la partitura, lo que toca se enciende sobre ella. El teclado y las manos se siguen viendo.</small></div>
+            <div class="control tramos">
+              <label><input type="radio" name="seguir" data-ajuste="seguir" value="cascada"><span>Notas que caen</span></label>
+              <label><input type="radio" name="seguir" data-ajuste="seguir" value="partitura"><span>Partitura</span></label>
             </div>
           </div>
           <div class="opcion">

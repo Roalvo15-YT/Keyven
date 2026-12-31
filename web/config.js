@@ -5,7 +5,7 @@ import { TIMBRES } from './sonido.js';
 export const POR_DEFECTO = Object.freeze({
   // Práctica
   modo: 'esperar', mano: 'ambas', nivel: 'completa', sonido: 'piano', timbre: 'clasico',
-  velocidad: 100, rango: '36-96', cifrado: 'es', eco: true, manosGuia: true,
+  velocidad: 100, rango: '36-96', cifrado: 'es', eco: true, manosGuia: true, seguir: 'cascada',
   // Estilo
   tema: 'oscuro', acento: '#5b8cff', colorDer: '#5aa7ff', colorIzq: '#f0a35e',
   portada: 'atardecer', formaNotas: 'redondas',
@@ -27,6 +27,7 @@ const OPCIONES = {
   sonido: ['piano', 'original', 'nada'],
   timbre: Object.keys(TIMBRES),
   cifrado: ['es', 'en'],
+  seguir: ['cascada', 'partitura'],
   tema: ['oscuro', 'medianoche', 'claro'],
   portada: ['atardecer', 'oceano', 'bosque', 'nocturno'],
   formaNotas: ['redondas', 'rectas'],

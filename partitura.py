@@ -450,13 +450,13 @@ def _escribir_nota(tecla, quintas):
     return _NATURALES[clase - alteracion], alteracion, tecla // 12 - 1
 
 
-def _xml_compas(figuras, pentagrama, compas, quintas):
+def _xml_compas(figuras, pentagrama, compas, quintas, nombrar=None):
     voz = 1 if pentagrama == 1 else 5
     armadura = _armadura(quintas)
     vigentes = {}  # (paso, octava) -> alteración que manda en este compás
     barras = _barras(figuras)
     xml = []
-    for i, (_, valor, teclas, ligada_antes, ligada_despues) in enumerate(figuras):
+    for i, (pos, valor, teclas, ligada_antes, ligada_despues) in enumerate(figuras):
         figura = _FIGURAS.get(valor)
         if teclas is None:
             entero = valor == compas
@@ -473,7 +473,8 @@ def _xml_compas(figuras, pentagrama, compas, quintas):
                 signo = f"<accidental>{_ALTERACION[alteracion]}</accidental>"
             vigentes[(paso, octava)] = alteracion
             ligaduras = ([("stop")] if ligada_antes else []) + (["start"] if ligada_despues else [])
-            partes = ["<note>", "<chord/>" if j else "",
+            identidad = f' id="{nombrar(pos, tecla, ligada_antes)}"' if nombrar else ""
+            partes = [f"<note{identidad}>", "<chord/>" if j else "",
                       f"<pitch><step>{paso}</step>",
                       f"<alter>{alteracion}</alter>" if alteracion else "",
                       f"<octave>{octava}</octave></pitch><duration>{valor}</duration>",
@@ -523,11 +524,34 @@ def detectar_compas(acentos):
     return 3 if claro else 4
 
 
-def crear(notas, titulo, compas=None, tempo="normal", nivel="completa"):
+def _nombres(mano, largo):
+    """Cómo se llama en el dibujo cada nota de un pentagrama.
+
+    La primera figura es «n<posición><mano><tecla>»; las que van ligadas a ella
+    añaden «-<posición>», así se encienden todas juntas.
+    """
+    abiertas = {}
+
+    def en_compas(numero):
+        def nombrar(pos, tecla, ligada_antes):
+            aqui = numero * largo + pos
+            if ligada_antes:
+                return f"{abiertas[tecla]}-{aqui}"
+            abiertas[tecla] = f"n{aqui}{mano}{tecla}"
+            return abiertas[tecla]
+        return nombrar
+
+    return en_compas
+
+
+def crear(notas, titulo, compas=None, tempo="normal", nivel="completa", escritas=None):
     """Devuelve (MusicXML, datos) con dos pentagramas: mano derecha e izquierda.
 
     Sin `compas` se elige solo entre 3/4 y 4/4. El pulso, los compases y la tonalidad
     salen siempre de la canción entera: la versión sencilla tiene los mismos.
+
+    Con `escritas` (las notas que se van a practicar, con su mano ya puesta) se escriben
+    esas, en los mismos compases, y `datos["ids"]` dice cómo se llama cada una en el dibujo.
     """
     notas = asignar_manos(limpiar(notas))
     if not notas:
@@ -558,7 +582,12 @@ def crear(notas, titulo, compas=None, tempo="normal", nivel="completa"):
     primero = min(c[0] for c in colocadas)
     origen += (primero - origen) // largo * largo  # sin compases vacíos al principio
     total = math.ceil((max(c[1] for c in colocadas) - origen) / largo)
-    if nivel == "sencilla":
+    if escritas is not None:
+        colocadas = list(colocar(escritas))
+        primera = min((c[0] for c in colocadas), default=origen)
+        origen += min(0, (primera - origen) // largo * largo)
+        total = max(total, math.ceil((max((c[1] for c in colocadas), default=origen) - origen) / largo))
+    elif nivel == "sencilla":
         colocadas = colocar(simplificar(notas))
     colocadas = [(a - origen, b - origen, p, m) for a, b, p, m in colocadas]
 
@@ -581,13 +610,15 @@ def crear(notas, titulo, compas=None, tempo="normal", nivel="completa"):
                 '<clef number="2"><sign>F</sign><line>4</line></clef></attributes>'
                 '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>'
                 f"<per-minute>{bpm}</per-minute></metronome></direction-type><staff>1</staff></direction>")
+    derecha, izquierda = ((lambda _i: None, lambda _i: None) if escritas is None
+                          else (_nombres("D", largo), _nombres("I", largo)))
     compases = []
     for i in range(total):
         compases.append(
             f'<measure number="{i + 1}">' + (cabecera if i == 0 else "")
-            + _xml_compas(voces[0][i], 1, largo, quintas)
+            + _xml_compas(voces[0][i], 1, largo, quintas, derecha(i))
             + f"<backup><duration>{largo}</duration></backup>"
-            + _xml_compas(voces[1][i], 2, largo, quintas)
+            + _xml_compas(voces[1][i], 2, largo, quintas, izquierda(i))
             + "</measure>")
 
     # Los caracteres de control no valen en XML.
@@ -596,4 +627,7 @@ def crear(notas, titulo, compas=None, tempo="normal", nivel="completa"):
            f"<work><work-title>{escape(titulo)}</work-title></work>"
            '<part-list><score-part id="P1"><part-name></part-name></score-part></part-list>'
            f'<part id="P1">{"".join(compases)}</part></score-partwise>')
-    return xml, {"bpm": bpm, "compas": compas, "tonalidad": nombre, "compases": total}
+    datos = {"bpm": bpm, "compas": compas, "tonalidad": nombre, "compases": total}
+    if escritas is not None:
+        datos["ids"] = [f"n{a - origen}{m}{p}" for a, _b, p, m in colocar(escritas)]
+    return xml, datos

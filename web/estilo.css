@@ -345,6 +345,26 @@ main { position: relative; flex: 1; min-height: 0; }
 #lienzo { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 main .vacio { position: absolute; top: 18%; left: 0; right: 0; }
 
+/* La partitura que se sigue: ocupa el sitio de las notas que caen, encima del teclado. */
+#seguimiento { position: absolute; top: 0; left: 0; right: 0; overflow: hidden; pointer-events: none; }
+#seguimiento .tira,
+#seguimiento .cabeza,
+#seguimiento .cursor { position: absolute; top: 0; left: 0; }
+#seguimiento .tira { will-change: transform; }
+#seguimiento .cabeza { overflow: hidden; width: 0; background: var(--fondo); }
+#seguimiento svg { display: block; }
+#seguimiento svg,
+#seguimiento svg svg { color: var(--texto); fill: currentColor; }
+#seguimiento .cursor { width: 2px; margin-left: -1px; background: var(--acento); opacity: 0.45; }
+#seguimiento .estado { position: absolute; top: 40%; left: 16px; right: 16px; text-align: center; color: var(--suave); }
+#seguimiento .ajena { opacity: 0.3; }
+#seguimiento .toca { color: var(--der); fill: var(--der); }
+#seguimiento .toca.mano-izq { color: var(--izq); fill: var(--izq); }
+#seguimiento .toca .notehead { stroke: currentColor; stroke-width: 55px; } /* la cabeza, más gorda */
+#seguimiento svg .halo { display: none; stroke: none; fill-opacity: 0.38; }
+#seguimiento svg .toca .halo { display: inline; }
+#seguimiento svg .proxima .halo { fill-opacity: 0.18; } /* aún falta para pulsarla */
+
 footer { flex: none; padding: 10px 18px 12px; background: var(--panel); border-top: 1px solid var(--borde); }
 .transporte { display: flex; align-items: center; gap: 10px; }
 .redondo {
